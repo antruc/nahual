@@ -91,11 +91,11 @@ al log. En Windows hay un archivo por cada vez que abres la app, en
 
 ## Instalación
 
-Los instaladores para Windows (`.msi`) y Linux (`.deb`, `.rpm`) están en las
+Los instaladores para Windows (`.msi`) y Linux (`.deb`) están en las
 [versiones de GitHub](https://github.com/antruc/nahual/releases). Incluyen
 Python y todas las dependencias: no hay nada más que instalar
 
-En Windows, el primer arranque tras instalar tarda unos 20 a 30 s: Microsoft
+En Windows, el primer arranque tras instalar puede tardar unos 10 a 20 s: Microsoft
 Defender analiza cada archivo nuevo. Los siguientes, unos 4 s. El MSI no está
 firmado, así que SmartScreen avisa al instalarlo
 
