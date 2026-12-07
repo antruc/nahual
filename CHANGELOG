@@ -1,0 +1,17 @@
+# Notas de versión de Nahual
+
+## 1.0.0 (5 dic 2026)
+
+Primera versión publicada.
+
+* Convierte entre shp, gpkg, geojson, kml, kmz, gpx, csv y xlsx con geophis 2.2.1
+* Cambia la geometría: puntos a línea o polígono (por orden, convexa o cóncava), línea a polígono, polígono a línea, entidad a punto y vértices a puntos
+* Agrupa y ordena los puntos por un campo antes de unirlos
+* Reconoce las columnas X/Y de CSV y Excel, y la capa de gpkg, kml y kmz
+* Usa WGS84 para coordenadas en grados y pide la zona UTM, el hemisferio y el datum para coordenadas en metros sin sistema
+* Nunca sobrescribe: un nombre ocupado recibe un sufijo numerado y la ventana lo avisa antes de convertir
+* Avisa cuando se pierden datos: filas sin coordenadas, polígonos en GPX, formas en una tabla
+* Errores en español; el detalle técnico va al log
+* Arrastrar y soltar el archivo de entrada
+* Recuerda formato, geometría, zona UTM y carpetas de la última conversión
+* Instaladores para Windows (.msi) y Linux (.deb, .rpm)

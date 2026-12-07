@@ -1,0 +1,26 @@
+# Bytecode de Python
+__pycache__/
+*.py[cod]
+
+# Briefcase: bundle, instaladores y registros
+build/
+dist/
+logs/
+.briefcase/
+*.egg-info/
+*.dist-info/
+
+# Entorno virtual local y caché de pruebas
+.venv/
+.pytest_cache/
+venv/
+env/
+ENV/
+.env
+.env.*
+!.env.example
+.python-version
+.conda/
+.tox/
+.nox/
+.ruff_cache/

@@ -1,0 +1,134 @@
+[build-system]
+requires = ["setuptools>=77"]  # 77: primera que lee license como expresión SPDX
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nahual"
+version = "1.0.0"
+description = "Convierte archivos SIG entre formatos con geophis"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Antruc", email = "admin@antruc.dev" }]
+
+# pip install -e .[dev], como geophis. geophis y PySide6 no van aquí: los
+# instala briefcase dev desde `requires`, la única lista de versiones fijas.
+[project.optional-dependencies]
+# Briefcase fijo: el empaquetado está probado solo con 0.4.7.
+dev = ["briefcase==0.4.7", "ruff"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# BLE y RUF100: los noqa del código se revisan; RUF100 avisa si uno sobra
+extend-select = ["E", "W", "I", "B", "UP", "BLE", "RUF100"]
+
+[tool.briefcase]
+project_name = "Nahual"
+bundle = "dev.antruc"
+
+[tool.briefcase.app.nahual]
+formal_name = "Nahual"
+description = "Convierte archivos SIG entre formatos con geophis"
+long_description = """Convierte un archivo SIG (shp, gpkg, geojson, kml, kmz, gpx, csv o xlsx) a otro formato, con cambio de geometria opcional. Usa la libreria geophis."""
+icon = "src/nahual/resources/icons/nahual"
+sources = [
+    "src/nahual",
+]
+test_sources = [
+    "tests",
+]
+
+requires = [
+    "geophis==2.2.2",
+    "PySide6-Essentials==6.12.1",
+]
+test_requires = [
+    "pytest>=7",  # el mismo rango que geophis 2.2.2 pide en su extra dev
+]
+
+# geophis carga lo ráster solo al usarlo y las conversiones vectoriales nunca
+# lo tocan. Quitarlo ahorra unos 400 MB. Cada glob también se lleva la carpeta
+# .libs y el dist-info del paquete.
+cleanup_paths = [
+    "**/app_packages/rasterio*",
+    "**/app_packages/scipy*",
+    "**/app_packages/skimage",
+    "**/app_packages/scikit_image*",
+    "**/app_packages/contourpy*",
+    "**/app_packages/PIL",
+    "**/app_packages/pillow*",
+    "**/app_packages/threadpoolctl*",
+    "**/app_packages/numba*",
+    "**/app_packages/llvmlite*",
+    "**/app_packages/pysheds*",
+    "**/app_packages/networkx*",
+    "**/app_packages/imageio*",
+    "**/app_packages/tifffile*",
+    # Qt: la app solo carga QtCore, QtGui, QtWidgets y los plugins de
+    # plataforma y estilo. Lo demás es QML, Designer, herramientas y otros
+    # módulos. Los nombres de Windows (.dll, .pyd, .exe) no coinciden en Linux;
+    # las carpetas no se usan en ninguno de los dos.
+    # ponytail: lista medida en el paquete de Windows, falta revisar el de Linux
+    "**/app_packages/PySide6/opengl32sw.dll",
+    "**/app_packages/PySide6/translations",  # no se carga ningún QTranslator
+    "**/app_packages/PySide6/qml",
+    "**/app_packages/PySide6/metatypes",
+    "**/app_packages/PySide6/include",
+    "**/app_packages/PySide6/typesystems",
+    "**/app_packages/PySide6/glue",
+    "**/app_packages/PySide6/doc",
+    "**/app_packages/PySide6/scripts",
+    "**/app_packages/PySide6/lib",
+    "**/app_packages/PySide6/resources",
+    "**/app_packages/PySide6/*.exe",
+    "**/app_packages/PySide6/*.lib",
+    "**/app_packages/PySide6/*.pyi",
+    "**/app_packages/PySide6/pyside6qml*",
+    "**/app_packages/PySide6/Qt6[!CGW]*.dll",  # todas menos Core, Gui, Widgets
+    "**/app_packages/PySide6/Qt6Concurrent.dll",
+    "**/app_packages/PySide6/Qt[!CGW]*.pyd",
+    "**/app_packages/PySide6/QtConcurrent.pyd",
+    "**/app_packages/PySide6/plugins/designer",
+    "**/app_packages/PySide6/plugins/qmltooling",
+    "**/app_packages/PySide6/plugins/sqldrivers",
+    "**/app_packages/PySide6/plugins/tls",
+    "**/app_packages/PySide6/plugins/networkinformation",
+    "**/app_packages/PySide6/plugins/vectorimageformats",
+]
+
+[tool.briefcase.app.nahual.linux.system.debian]
+system_runtime_requires = [
+    "libgl1",
+    "libqt6dbus6",
+    "libqt6gui6",
+    "libxcb-cursor0",
+    "libxcb-icccm4",
+    "libxcb-keysyms1",
+    "libxcb-shape0",
+    "libxkbcommon-x11-0",
+]
+
+[tool.briefcase.app.nahual.linux.system.rhel]
+system_runtime_requires = [
+    "qt6-qtbase-gui",
+]
+
+[tool.briefcase.app.nahual.linux.system.suse]
+system_runtime_requires = [
+    "libgthread-2_0-0",
+    "libQt6Gui6",
+]
+
+[tool.briefcase.app.nahual.linux.system.arch]
+system_runtime_requires = [
+    "qt6-base",
+]
+
+[tool.briefcase.app.nahual.linux.appimage]
+manylinux = "manylinux_2_28"
+
+[tool.briefcase.app.nahual.linux.flatpak]
+flatpak_runtime = "org.kde.Platform"
+flatpak_runtime_version = "6.9"
+flatpak_sdk = "org.kde.Sdk"

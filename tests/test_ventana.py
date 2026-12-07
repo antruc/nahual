@@ -1,0 +1,196 @@
+"""Pruebas de humo de la ventana: los slots que llenan los menús y el aviso al cerrar.
+
+No corre ningún bucle de eventos, así que las llamadas a la interfaz que encola
+el hilo de arranque nunca llegan: cada prueba mueve los slots a mano.
+"""
+
+import os
+
+import geopandas as gpd
+import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QApplication, QMessageBox
+from shapely.geometry import GeometryCollection, LineString, Point
+
+from nahual.app import Nahual, T, ajustes, cabecera, partible
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def abrir(app, tmp_path_factory):
+    """Abre ventanas nuevas y las cierra al final de la prueba.
+
+    Cada prueba guarda sus opciones en su propia carpeta, no en el INI del
+    usuario: ninguna hereda lo que dejó otra.
+    """
+    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope,
+                      str(tmp_path_factory.mktemp("ajustes")))
+    abiertas = []
+
+    def nueva():
+        abiertas.append(Nahual())
+        return abiertas[-1]
+
+    yield nueva
+    for win in abiertas:
+        win.ocupado = False
+        win.close()
+
+
+@pytest.fixture
+def ventana(abrir):
+    return abrir()
+
+
+def test_mostrar_cabecera_geometry_collection(tmp_path, ventana):
+    origen = tmp_path / "gc.geojson"
+    gc = GeometryCollection([Point(0, 0), LineString([(0, 0), (1, 1)])])
+    gpd.GeoDataFrame(geometry=[gc], crs=4326).to_file(origen)
+    info = cabecera(origen)
+    ventana.ruta_entrada = origen
+    ventana.mostrar_cabecera(info)
+    assert ventana.mapa_geom == {"Mantener geometría": "sin_cambio"}
+
+
+def test_aviso_de_tabla_sale_al_elegir(tmp_path, ventana):
+    origen = tmp_path / "pol.geojson"
+    gpd.GeoDataFrame(geometry=[Point(0, 0).buffer(1)], crs=4326).to_file(origen)
+    ventana.ruta_entrada = origen
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("csv")
+    assert not ventana.etiqueta_aviso.isHidden()
+    assert "los polígonos" in ventana.etiqueta_aviso.text()
+    ventana.sel_geom.setCurrentText("Un punto por polígono")
+    assert ventana.etiqueta_aviso.isHidden()
+    ventana.sel_geom.setCurrentText("Mantener polígonos")
+    ventana.sel_tipo.setCurrentText("gpx")
+    assert ventana.sel_geom.currentText() == "Contorno como línea"
+
+
+def test_ordenar_por_solo_cuando_importa_el_orden(tmp_path, ventana):
+    origen = tmp_path / "pts.geojson"
+    gpd.GeoDataFrame({"num": [1, 2, 3]}, geometry=[Point(0, 0), Point(1, 0), Point(1, 1)],
+                     crs=4326).to_file(origen)
+    ventana.ruta_entrada = origen
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("gpkg")
+    assert ventana.caja_orden.isHidden()  # mantener puntos
+    ventana.sel_geom.setCurrentText("Unir en una línea")
+    assert not ventana.caja_orden.isHidden()
+    ventana.sel_geom.setCurrentText("Unir en un polígono")
+    assert not ventana.caja_orden.isHidden()  # forma "Por orden"
+    ventana.sel_forma.setCurrentText("Convexa")
+    assert ventana.caja_orden.isHidden()
+
+
+@pytest.mark.parametrize(("estado", "respuesta", "cierra"), [
+    (T["convirtiendo"], QMessageBox.No, False),
+    (T["convirtiendo"], QMessageBox.Yes, True),
+    (T["leyendo"], QMessageBox.No, True),  # leer no escribe nada: no pregunta
+])
+def test_cerrar_pregunta_solo_a_media_conversion(ventana, monkeypatch, estado, respuesta, cierra):
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: respuesta)
+    ventana.ocupado, ventana.estado = True, estado
+    evento = QCloseEvent()
+    ventana.closeEvent(evento)
+    assert evento.isAccepted() == cierra
+
+
+def test_recuerda_las_opciones_de_la_ultima_conversion(tmp_path, abrir):
+    ventana = abrir()
+    origen = tmp_path / "pts.geojson"
+    gpd.GeoDataFrame(geometry=[Point(0, 0), Point(1, 0), Point(1, 1)],
+                     crs=4326).to_file(origen)
+    ventana.ruta_entrada, ventana.ruta_carpeta = origen, tmp_path
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("kml")
+    ventana.sel_geom.setCurrentText("Unir en un polígono")
+    ventana.sel_forma.setCurrentText("Convexa")
+    ventana.ultimo_destino = tmp_path / "pts.kml"
+    ventana.terminar("Listo: pts.kml")
+    assert ajustes().value("carpeta_salida") == str(tmp_path)
+
+    nueva = abrir()
+    assert nueva.sel_tipo.currentText() == "kml"
+    assert nueva.sel_forma.currentText() == "Convexa"
+    nueva.ruta_entrada = origen
+    nueva.mostrar_cabecera(cabecera(origen))
+    assert nueva.clave_geom() == "puntos_a_poligono"
+    # una geometría guardada que no encaja cae en la primera opción
+    nueva.geom_guardada, nueva.mapa_geom = "linea_a_poligono", {}
+    nueva.mostrar_cabecera(cabecera(origen))
+    assert nueva.clave_geom() == "sin_cambio"
+    # un valor guardado que ya no existe no elige nada
+    ajustes().setValue("tipo", "dxf")
+    assert abrir().sel_tipo.currentText() == ""
+
+
+def test_convertir_capa_con_campos(tmp_path, ventana, monkeypatch):
+    # X/Y ocultos no deben llegar a geophis: leería la capa como tabla
+    origen = tmp_path / "pts.geojson"
+    gpd.GeoDataFrame({"nombre": ["a", "b"]}, geometry=[Point(0, 0), Point(1, 1)],
+                     crs=4326).to_file(origen)
+    ventana.ruta_entrada, ventana.ruta_carpeta = origen, tmp_path
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("kml")
+    ventana.sel_geom.setCurrentText("Mantener puntos")
+    tarea = {}
+    monkeypatch.setattr(ventana, "iniciar", lambda _, fn, *args: tarea.update(fn=fn, args=args))
+    ventana.ocupado = False
+    ventana.al_convertir()
+    assert tarea["fn"](*tarea["args"]) == "Listo: pts.kml"
+
+
+def test_franja_con_aviso_solo_con_avisos(ventana):
+    ventana.terminar("Listo: a.shp")
+    assert ventana.icono_estado.text() == "✓"
+    assert ventana.etiqueta_estado.text() == "Listo: a.shp"
+    ventana.terminar("Listo: a.gpx", ["GPX no admite polígonos: se guardó su contorno como línea"])
+    assert ventana.icono_estado.text() == "!"
+    assert ventana.etiqueta_estado.text().endswith("contorno como línea")
+    assert ventana.estado == "Listo: a.gpx"  # solo el mensaje, sin los avisos
+
+
+def test_zona_utm_solo_sin_crs_en_metros(tmp_path, ventana):
+    csv = tmp_path / "utm.csv"
+    csv.write_text("este,norte\n650000,2100000\n650100,2100100\n", encoding="utf-8")
+    ventana.ruta_entrada = csv
+    ventana.mostrar_cabecera(cabecera(csv))
+    ventana.sel_tipo.setCurrentText("kml")
+    assert not ventana.caja_zona.isHidden()
+    ventana.sel_zona.setCurrentText("13")
+    ventana.sel_hemisferio.setCurrentText("Norte")
+    ventana.sel_datum.setCurrentText("NAD27")
+    assert not ventana.sel_datum.isHidden() and ventana.epsg_entrada() == 26713
+    ventana.sel_hemisferio.setCurrentText("Sur")  # NAD27 no existe en el sur
+    assert ventana.sel_datum.isHidden() and ventana.epsg_entrada() == 32713
+
+    grados = tmp_path / "grados.csv"
+    grados.write_text("lon,lat\n-104.5,19.0\n-104.4,19.1\n", encoding="utf-8")
+    ventana.ruta_entrada = grados
+    ventana.mostrar_cabecera(cabecera(grados))
+    assert ventana.caja_zona.isHidden() and ventana.epsg_entrada() == 4326
+
+
+def test_ruta_larga_baja_de_linea_y_la_ventana_crece(tmp_path, ventana):
+    assert partible("C:/a/b.shp") == "C:/\u200ba/\u200bb.shp"
+    alto = ventana.height()
+    ventana.etiqueta_carpeta.setText(partible(tmp_path / ("carpeta larga " * 30)))
+    ventana.crecer()
+    assert ventana.height() > alto
+
+
+def test_al_cargar_geophis_la_ventana_encoge(ventana):
+    ventana.progreso.setVisible(True)
+    ventana.poner_estado(T["cargando"])
+    alto = ventana.height()
+    ventana.terminar("")
+    # justo, no solo menos: el mínimo viejo de la ventana o un alto de -1 lo frenaban
+    assert 0 < ventana.height() == ventana.alto_justo() < alto
