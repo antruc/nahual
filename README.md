@@ -2,7 +2,7 @@
 
 **Convierte archivos SIG entre formatos en segundos: shp, gpkg, geojson, kml,
 kmz, gpx, csv y Excel. Una herramienta ligera y simple, para estudiantes y
-profesionales**
+profesionales.**
 
 ![Windows](https://img.shields.io/badge/Windows-supported-0078D6?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=white)
@@ -15,7 +15,7 @@ eliges el archivo, el formato de salida y la carpeta, y pulsas **Convertir**.
 De paso puede cambiar la geometría: unir puntos de campo en una línea o un
 polígono, sacar los vértices o el centro de cada entidad. Funciona en Windows y
 Linux, sin cuenta y sin conexión. La conversión la hace
-[geophis](https://github.com/antruc/geophis)
+[geophis](https://github.com/antruc/geophis).
 
 ```
 levantamiento.xlsx ──► Nahual ──► levantamiento.kmz (un polígono por predio, listo para Google Earth)
@@ -82,22 +82,22 @@ El formato, el cambio de geometría, la forma del polígono, la zona UTM, el
 hemisferio y el datum se recuerdan para la siguiente vez, junto con las últimas
 carpetas de entrada y salida. Se guardan en `Nahual.ini`, dentro de
 `%APPDATA%\dev.antruc` en Windows o `~/.config/dev.antruc` en Linux: bórralo
-para volver a los valores de inicio
+para volver a los valores de inicio.
 
 El detalle técnico de los errores y los avisos que no salen en la ventana van
 al log. En Windows hay un archivo por cada vez que abres la app, en
 `%LOCALAPPDATA%\Antruc\Nahual\Logs`. En Linux no hay archivo: abre la app con
-`nahual` desde una terminal y el log sale ahí
+`nahual` desde una terminal y el log sale ahí.
 
 ## Instalación
 
 Los instaladores para Windows (`.msi`) y Linux (`.deb`) están en las
 [versiones de GitHub](https://github.com/antruc/nahual/releases). Incluyen
-Python y todas las dependencias: no hay nada más que instalar
+Python y todas las dependencias: no hay nada más que instalar.
 
 En Windows, el primer arranque tras instalar puede tardar unos 10 a 20 s: Microsoft
 Defender analiza cada archivo nuevo. Los siguientes, unos 4 s. El MSI no está
-firmado, así que SmartScreen avisa al instalarlo
+firmado, así que SmartScreen avisa al instalarlo.
 
 ## Compilar
 
@@ -158,7 +158,7 @@ compilan el bytecode (`.pyc`) antes de empaquetar, con lo que la app arranca en
 la mitad de tiempo. En Linux, construye en la misma distro y versión donde se va
 a instalar: el paquete usa el Python del sistema. macOS no está soportado. Para
 otros formatos de paquete, ve el
-[tutorial de BeeWare](https://tutorial.beeware.org/en/latest/tutorial/tutorial-0/)
+[tutorial de BeeWare](https://tutorial.beeware.org/en/latest/tutorial/tutorial-0/).
 
 ## Desarrollo
 
@@ -184,7 +184,7 @@ En Windows, si `briefcase` sale sin decir nada, usa `python -m briefcase`
 `convertir(origen, carpeta, tipo, geometria, ...)` no depende de la ventana: se
 puede llamar y probar sola. Las versiones de geophis y PySide6 están fijas en
 [pyproject.toml](pyproject.toml): al subirlas, corre las pruebas antes de
-empaquetar
+empaquetar.
 
 ## Limitaciones conocidas
 
@@ -199,15 +199,15 @@ empaquetar
 
 ## Licencia
 
-Copyright (C) 2026 antruc
+Copyright (C) 2026 antruc.
 
 Nahual es software libre: puedes redistribuirlo y modificarlo bajo los
 términos de la [Licencia Pública General de GNU](LICENSE) publicada por la
 Free Software Foundation, versión 3 o (a tu elección) cualquier posterior
-(`GPL-3.0-or-later`). Se entrega sin garantía
+(`GPL-3.0-or-later`). Se entrega sin garantía.
 
 Los instaladores incluyen Qt y PySide6 sin cambios, bajo su propia licencia
-LGPL-3.0
+LGPL-3.0.
 
 ## Créditos
 
