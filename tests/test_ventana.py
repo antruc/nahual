@@ -179,6 +179,46 @@ def test_zona_utm_solo_sin_crs_en_metros(tmp_path, ventana):
     assert ventana.caja_zona.isHidden() and ventana.epsg_entrada() == 4326
 
 
+def test_xy_sin_reconocer_quedan_vacias_y_se_piden(tmp_path, ventana, monkeypatch):
+    """Con `id` elegida por omisión los puntos salían en otro lugar, sin aviso."""
+    csv = tmp_path / "t.csv"
+    csv.write_text("id,este,b\n7,500000,2270000\n", encoding="utf-8")
+    ventana.ruta_entrada, ventana.ruta_carpeta = csv, tmp_path
+    ventana.mostrar_cabecera(cabecera(csv))
+    ventana.sel_tipo.setCurrentText("gpkg")
+    assert (ventana.sel_x.currentText(), ventana.sel_y.currentText()) == ("este", "")
+    tarea = {}
+    monkeypatch.setattr(ventana, "iniciar", lambda _, fn, *args: tarea.update(fn=fn, args=args))
+    ventana.ocupado = False
+    ventana.al_convertir()
+    assert ventana.estado == T["faltan_xy"] and not tarea
+    ventana.sel_y.setCurrentText("b")
+    ventana.al_convertir()
+    assert tarea["fn"](*tarea["args"]) == "Listo: t.gpkg"
+
+
+def test_csv_con_wkt_en_grados_no_pide_xy_ni_zona(tmp_path, ventana):
+    """Es una capa: con la zona UTM saldría en otro lugar, sin aviso."""
+    csv = tmp_path / "w.csv"
+    csv.write_text('id,WKT\n1,"POLYGON ((-104 20,-103 20,-103 21,-104 20))"\n', encoding="utf-8")
+    ventana.ruta_entrada = csv
+    ventana.mostrar_cabecera(cabecera(csv))
+    ventana.sel_tipo.setCurrentText("kml")
+    assert ventana.caja_x.isHidden() and ventana.caja_zona.isHidden()
+    assert ventana.epsg_entrada() == 4326 and "Mantener polígonos" in ventana.mapa_geom
+
+
+def test_sin_memoria_llega_el_mensaje_de_geophis(ventana, monkeypatch):
+    dicho = []
+    monkeypatch.setattr(ventana, "ui", lambda fn, *args: dicho.append(args[0]))
+
+    def agotada():
+        raise MemoryError("convertir: no hay memoria suficiente")
+
+    ventana.trabajar(agotada)
+    assert dicho == ["Error: no hay memoria suficiente"]
+
+
 def test_ruta_larga_baja_de_linea_y_la_ventana_crece(tmp_path, ventana):
     assert partible("C:/a/b.shp") == "C:/\u200ba/\u200bb.shp"
     alto = ventana.height()

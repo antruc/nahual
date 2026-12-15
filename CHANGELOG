@@ -5,6 +5,12 @@
 * Convierte todas las capas de un GPX, KML, KMZ o GeoPackage, con un archivo por tipo de geometría. Antes un GPX con waypoints y tracks guardaba solo los waypoints, sin avisar
 * Dice cuántos elementos lleva cada archivo
 * Avisa de formas defectuosas de origen, líneas de un solo punto, elementos sin geometría o sin elevación, y capas que no caben en una tabla
+* Si no reconoce las columnas X/Y de un CSV o Excel, las pide. Antes elegía la primera, y los puntos podían salir en otro lugar sin aviso
+* Reconoce más nombres de columnas X/Y (`POINT_X`, `X_UTM`, `Este (m)`) y más variantes de CSV: tabulador, `|`, `sep=;`, "Texto Unicode" de Excel y punto decimal con `;`
+* Conserva los ceros a la izquierda (`007`) y las claves de 16 cifras o más
+* Los puntos con elevación llevan la columna Z en CSV y Excel
+* Convierte un CSV con columna `WKT` como capa, con sus puntos, líneas o polígonos
+* Avisa si se pierde una columna `geometry`, la zona horaria de una fecha en Excel o una columna Z que no coincide con la elevación, si Excel corta un texto muy largo y si una geometría `WKT` no se puede leer
 * Requiere la versión de geophis que siga a la 2.4.0
 
 ## 1.0.0 (5 dic 2026)

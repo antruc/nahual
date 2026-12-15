@@ -68,7 +68,7 @@ cuántos elementos lleva cada uno. A GPX escribe un solo archivo.
 **Lo que te ahorra:**
 
 - **Buscar códigos EPSG.** Si las coordenadas están en grados, se usa WGS84 sin preguntar. Si están en metros y el archivo no dice su sistema, eliges la zona UTM, el hemisferio y el datum de un menú. NAD27 solo se ofrece donde existe: hemisferio norte, zonas 1 a 22
-- **Configurar columnas.** En un CSV o Excel, las columnas X/Y se reconocen por su nombre (`x`, `este`, `lon`, `longitud`...) y vienen ya elegidas
+- **Configurar columnas.** En un CSV o Excel, las columnas X/Y se reconocen por su nombre (`x`, `este`, `lon`, `longitud`...) y vienen ya elegidas; si no, la ventana las pide
 - **Dibujar polígonos a mano.** Los puntos de un levantamiento se unen en un polígono o una línea, uno por cada valor de un campo (predio, parcela, recorrido). Si las filas no vienen en orden de recorrido, **Ordenar por** las ordena antes de unirlas
 - **Conversiones que no funcionan.** El menú de geometría solo ofrece lo que encaja con tu archivo y con el formato de salida: un GPX no admite polígonos, una tabla no guarda líneas
 - **Perder datos sin enterarte.** Si una fila no tenía coordenadas o una geometría no cabe en el formato, la ventana lo dice al terminar. Si no se perdió nada, solo dice **Listo**

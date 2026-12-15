@@ -76,6 +76,7 @@ T = {
     "dialogo_carpeta": "Carpeta de destino",
     "uno_solo": "Error: Arrastra un solo archivo",
     "faltan_datos": "Error: Elige entrada, formato de salida y carpeta",
+    "faltan_xy": "Error: Elige las columnas X e Y",
     "elige_tipo": "Elige el formato de salida",
     "carpeta_mala": "Error: La carpeta de salida no existe o no se puede escribir",
     "aviso": "Aviso: {}",
@@ -372,14 +373,18 @@ def epsg_utm(zona, hemisferio, datum):
     return (32600 if hemisferio == "Norte" else 32700) + int(zona)
 
 
-def validar(info, carpeta, tipo):
+def validar(info, carpeta, tipo, x=None, y=None):
     """Valida el formulario antes de convertir. Devuelve el error o None.
+
+    Una tabla necesita x e y: geophis las deja en None si no las reconoce.
 
     Sin revisar que sea el mismo archivo: ruta_destino() nunca sobrescribe la
     entrada. X == Y lo revisa geophis, en español.
     """
     if info is None or carpeta is None or not tipo:
         return T["faltan_datos"]
+    if "xy" in info and not (x and y):
+        return T["faltan_xy"]
     if not os.path.isdir(carpeta) or not os.access(carpeta, os.W_OK):
         return T["carpeta_mala"]
     return None
@@ -400,6 +405,14 @@ IMPORTA = {
     "defectuosas de origen": "Algunas formas ya venían defectuosas en el archivo original:"
                              " se guardaron sin corregir y pueden verse mal",
     "no traen elevación": "Algunos elementos no traen elevación y quedaron con 0",
+    "columna 'geometry' del archivo se pierde": 'La columna "geometry" no se guardó:'
+                                                " cámbiale el nombre en el archivo",
+    "Excel no guarda zona horaria": "Las fechas se guardaron en Excel sin su zona horaria",
+    "columna 'Z' se reemplaza": "La columna Z se reemplazó por la elevación de los puntos",
+    "lo que cabe en una celda de Excel": "Algunos textos muy largos se cortaron:"
+                                         " en CSV salen completos",
+    "WKT que no se puede leer": "Algunas filas traen una geometría que no se puede leer"
+                                " y no salen en el mapa",
     "ya quedaron escritos": "Antes del error se guardaron algunos archivos en la carpeta",
 }
 
@@ -588,6 +601,8 @@ class Nahual(QMainWindow):
         self.sel_capa = combo(self.al_cambiar_capa)
         self.sel_x = combo(self.actualizar_campos)
         self.sel_y = combo(self.actualizar_campos)
+        for caja in (self.sel_x, self.sel_y):  # vacías si geophis no reconoce la columna
+            caja.setPlaceholderText("Elige...")
         # Zona UTM para entradas sin CRS en metros. Escribir "13" en la zona salta a ella.
         self.sel_zona = combo(self.actualizar_campos, ZONAS)
         self.sel_hemisferio = combo(self.actualizar_campos, HEMISFERIOS)
@@ -844,8 +859,10 @@ class Nahual(QMainWindow):
             # primer campo y geophis la leería como tabla
             cols_xy = cols if "xy" in info else []
             x, y = info["xy"] if cols_xy else (None, None)
-            self.llenar(self.sel_x, cols_xy, x)
-            self.llenar(self.sel_y, cols_xy, y)
+            for caja, col in ((self.sel_x, x), (self.sel_y, y)):
+                self.llenar(caja, cols_xy, col)
+                if col is None:  # sin esto Qt deja elegida la primera, que suele ser `id`
+                    caja.setCurrentIndex(-1)
             self.llenar(self.sel_campo, [T["sin_grupo"], *cols])
             self.llenar(self.sel_orden, [T["sin_orden"], *cols])
         finally:
@@ -923,7 +940,7 @@ class Nahual(QMainWindow):
             return
         tipo = self.sel_tipo.currentText()
         x, y = self.sel_x.currentText() or None, self.sel_y.currentText() or None
-        error = validar(self.info, self.ruta_carpeta, tipo)
+        error = validar(self.info, self.ruta_carpeta, tipo, x, y)
         if error:
             self.poner_estado(error)
             return
@@ -980,7 +997,7 @@ class Nahual(QMainWindow):
         with capturar() as textos:
             try:
                 mensaje = tarea(*args)
-            except (ValueError, OSError) as e:
+            except (ValueError, OSError, MemoryError) as e:
                 # geophis los lanza con un mensaje en español pensado para el usuario.
                 # La causa en inglés (e.original) solo va al log de Briefcase.
                 mensaje = f"Error: {para_usuario(str(e))}"

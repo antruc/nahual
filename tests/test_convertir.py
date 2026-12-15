@@ -212,6 +212,9 @@ def test_validaciones(tmp_path):
     assert validar(None, tmp_path, "shp") == T["faltan_datos"]
     assert validar(sin_crs, tmp_path, "") == T["faltan_datos"]
     assert validar(sin_crs, tmp_path / "falta", "shp") == T["carpeta_mala"]
+    tabla = {"crs": None, "xy": ("este", None)}
+    assert validar(tabla, tmp_path, "shp", "este", None) == T["faltan_xy"]
+    assert validar(tabla, tmp_path, "shp", "este", "b") is None
 
 
 def test_epsg_utm():
@@ -332,6 +335,23 @@ def test_avisos_que_importan_llegan(tmp_path):
 
     avisos, _ = avisos_de(convertir, capa_prueba(tmp_path, "Polygon"), tmp_path, "gpx")
     assert avisos == ["GPX no admite polígonos: se guardó su contorno como línea"]
+
+    csv.write_text("x,y,geometry\n500000,2300000,a\n", encoding="utf-8")
+    avisos, _ = avisos_de(convertir, csv, tmp_path, "kml", x="x", y="y", epsg=CRS)
+    assert avisos == [IMPORTA["columna 'geometry' del archivo se pierde"]]
+
+    con_z = tmp_path / "con_z.gpkg"
+    gpd.GeoDataFrame({"Z": [7.0], "nota": ["a" * 40_000],
+                      "f": pd.to_datetime(["2026-01-01T10:00:00Z"])},
+                     geometry=[Point(500000, 2300000, 1500)], crs=CRS).to_file(con_z)
+    avisos, _ = avisos_de(convertir, con_z, tmp_path, "xlsx")
+    assert set(avisos) == {IMPORTA["columna 'Z' se reemplaza"],
+                           IMPORTA["Excel no guarda zona horaria"],
+                           IMPORTA["lo que cabe en una celda de Excel"]}
+
+    csv.write_text('id,WKT\n1,hola\n2,"POINT (500000 2300000)"\n', encoding="utf-8")
+    avisos, _ = avisos_de(convertir, csv, tmp_path, "gpkg", epsg=CRS)
+    assert avisos == [IMPORTA["WKT que no se puede leer"]]
 
 
 def test_ruido_va_al_log(tmp_path):
