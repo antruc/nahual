@@ -62,6 +62,8 @@ T = {
     "salida_como": "Salida como",
     "geometria": "Geometría",
     "capa": "Capa",
+    "todo": "Todo (un archivo por tipo)",
+    "todo_gpx": "Todo (un solo archivo)",
     "x": "X",
     "y": "Y",
     "zona": "Zona UTM",
@@ -83,6 +85,10 @@ T = {
     "convirtiendo": "Convirtiendo...",
     "listo": "Listo: {}",
     "destino_ocupado": "Se guardará como {}: {} ya existe en esta carpeta",
+    "destino_ocupado_todo": "Ya hay archivos con el nombre {} en esta carpeta:"
+                            " los nuevos se llamarán {}",
+    "capas_fuera": "solo se convierte la capa {}, el archivo trae {} más."
+                   " Para llevarlas todas, elige un formato que no sea tabla",
     "fallo": "Error inesperado",
     "salir_en_curso": "Hay una conversión en curso. Si sales ahora, el archivo de"
                       " salida puede quedar incompleto.\n\n¿Salir de todos modos?",
@@ -110,27 +116,37 @@ def elegir_archivo(rutas):
 HERMANOS_SHP = ("shp", "shx", "dbf", "prj", "cpg", "qix", "sbn", "sbx", "shp.xml")
 
 
-def ruta_destino(origen, carpeta, tipo):
+# Lo que geo.convertir_todo() añade al nombre; "" cuando escribe un solo archivo
+SUFIJOS_TODO = ("", "_puntos", "_lineas", "_poligonos")
+
+
+def ruta_destino(origen, carpeta, tipo, todo=False):
     """Devuelve carpeta/<nombre de origen>.<tipo>, con sufijo numerado si ya existe.
 
     Nunca sobrescribe: en shp el nombre está ocupado si existe cualquiera de
-    sus archivos hermanos, porque geophis los pisaría.
+    sus archivos hermanos, porque geophis los pisaría. Con todo, también si lo
+    está el de cualquiera de los tipos que puede escribir convertir_todo().
     """
     base = pathlib.Path(origen).stem
     exts = HERMANOS_SHP if tipo == "shp" else (tipo,)
     destino, n = pathlib.Path(carpeta) / f"{base}.{tipo}", 1
-    while any(destino.with_suffix(f".{e}").exists() for e in exts):
+    sufijos = SUFIJOS_TODO if todo else ("",)
+    while any((destino.parent / f"{destino.stem}{s}.{e}").exists()
+              for s in sufijos for e in exts):
         destino = destino.with_name(f"{base} ({n}).{tipo}")
         n += 1
     return destino
 
 
-def aviso_destino(origen, carpeta, tipo):
+def aviso_destino(origen, carpeta, tipo, todo=False):
     """Texto que dice el nombre real de la salida si el natural está ocupado, si no None."""
-    destino = ruta_destino(origen, carpeta, tipo)
-    natural = f"{pathlib.Path(origen).stem}.{tipo}"
+    destino = ruta_destino(origen, carpeta, tipo, todo)
+    base = pathlib.Path(origen).stem
+    natural = f"{base}.{tipo}"
     if destino.name == natural:
         return None
+    if todo:  # sin extensión: cada archivo puede llevar el sufijo de su tipo
+        return T["destino_ocupado_todo"].format(base, destino.stem)
     return T["destino_ocupado"].format(destino.name, natural)
 
 
@@ -192,6 +208,49 @@ def convertir(origen, carpeta, tipo, geometria="sin_cambio", capa=None, x=None,
                   transformar=lambda g: fn(geo.ordenar_filas(g, orden) if orden else g,
                                            campo=campo, forma=forma))
     return destino
+
+
+def convertir_todo(origen, carpeta, tipo, epsg=None):
+    """Convierte todas las capas de origen, un archivo por tipo de geometría.
+
+    Devuelve la lista de rutas escritas: una sola si hay un solo tipo o la
+    salida es gpx, que admite puntos y líneas juntos.
+    """
+    if tipo not in SAL_CAPA:
+        raise ValueError(f"Tipo de salida no soportado: {tipo}")
+    cargar_geophis()
+    extension(origen)
+    destino = ruta_destino(origen, carpeta, tipo, todo=True)
+    return [pathlib.Path(r) for r in geo.convertir_todo(origen, destino, crs=epsg)]
+
+
+def ofrece_todo(info, tipo):
+    """True si hay más de una capa, o varios tipos que no caben en un shp."""
+    if "xy" in info or tipo not in SAL_CAPA:
+        return False
+    return len(info["capas"]) > 1 or (tipo == "shp" and len(info["tipos"] or ()) > 1)
+
+
+def todo_por_defecto(origen, info):
+    """True si conviene convertir todo sin que el usuario lo pida.
+
+    Las capas de un GeoPackage suelen ser tablas con campos distintos: unirlas
+    deja muchos vacíos, así que ahí se empieza por la primera.
+    """
+    return extension(origen) != "gpkg" or len(info["capas"]) <= 1
+
+
+def texto_listo(rutas):
+    """Mensaje de una conversión de todo: cada archivo con su número de elementos.
+
+    Un gpx va sin número: leer_cabecera() cuenta una sola de sus capas.
+    """
+    partes = []
+    for ruta in rutas:
+        n = None if ruta.suffix == ".gpx" else geo.leer_cabecera(ruta)["n"]
+        cuenta = "" if n is None else f" ({n} elemento{'' if n == 1 else 's'})"
+        partes.append(ruta.name + cuenta)
+    return T["listo"].format(", ".join(partes))
 
 
 def cabecera(origen, capa=None):
@@ -271,6 +330,14 @@ def aviso_tabla(tipos, geometria, tipo, textos_punto):
     return T["aviso"].format(texto)
 
 
+def aviso_capas(info, tipo):
+    """Aviso de la ventana cuando una tabla de salida deja capas fuera, si no None."""
+    otras = len(info["capas"]) - 1
+    if tipo not in SAL_TABLA or otras < 1:
+        return None
+    return T["aviso"].format(T["capas_fuera"].format(info["capa"], otras))
+
+
 def en_grados(info, x=None, y=None):
     """True si la entrada trae coordenadas en el rango de lon/lat.
 
@@ -328,6 +395,12 @@ IMPORTA = {
     "mezcla geometrías": "El archivo mezcla puntos, líneas o polígonos:"
                          " algunos programas solo muestran un tipo",
     "contorno como línea": "GPX no admite polígonos: se guardó su contorno como línea",
+    "no son una línea y se omiten": "Se omitieron líneas con menos de dos puntos",
+    "geometría; se descartan": "Algunos elementos no tienen geometría y no se guardaron",
+    "defectuosas de origen": "Algunas formas ya venían defectuosas en el archivo original:"
+                             " se guardaron sin corregir y pueden verse mal",
+    "no traen elevación": "Algunos elementos no traen elevación y quedaron con 0",
+    "ya quedaron escritos": "Antes del error se guardaron algunos archivos en la carpeta",
 }
 
 
@@ -443,6 +516,8 @@ class Nahual(QMainWindow):
         self.info = None  # cabecera() del archivo de entrada
         self.ocupado = False
         self.llenando = False  # True mientras mostrar_cabecera() rellena los menús
+        self.hay_todo = False  # True si la primera opción del menú de capa es "Todo"
+        self.todo_elegido = None  # lo que eligió el usuario; None: todo_por_defecto()
         # Clave de GEOM de la última conversión: la toma el menú del primer archivo
         self.geom_guardada = "sin_cambio"
 
@@ -517,7 +592,7 @@ class Nahual(QMainWindow):
         self.sel_zona = combo(self.actualizar_campos, ZONAS)
         self.sel_hemisferio = combo(self.actualizar_campos, HEMISFERIOS)
         self.sel_datum = combo(opciones=DATUMS)
-        self.caja_capa = campo(T["capa"], self.sel_capa, 150)
+        self.caja_capa = campo(T["capa"], self.sel_capa, 190)
         self.caja_x = campo(T["x"], self.sel_x, 110)
         self.caja_y = campo(T["y"], self.sel_y, 110)
         self.caja_zona = campo(T["zona"], self.sel_zona, 55)
@@ -674,14 +749,19 @@ class Nahual(QMainWindow):
     def poner_entrada(self, ruta):
         """Fija el archivo a convertir, lo muestra y lee su cabecera."""
         self.ruta_entrada = ruta
+        self.todo_elegido = None
         self.etiqueta_entrada.setText(partible(ruta))
         if not self.carpeta_elegida:  # por defecto: escribir junto a la entrada
             self.poner_carpeta(ruta.parent)
         self.leer_cabecera(ruta)
 
     def al_cambiar_capa(self, valor):
-        """Vuelve a leer la cabecera cuando el usuario elige otra capa."""
-        if self.llenando or self.info is None or valor in ("", self.info["capa"]):
+        """Vuelve a leer la cabecera cuando el usuario elige otra capa, no con "Todo"."""
+        if self.llenando or self.info is None or valor == "":
+            return
+        self.todo_elegido = self.es_todo()
+        if self.todo_elegido or valor == self.info["capa"]:
+            self.actualizar_campos()
             return
         self.leer_cabecera(self.ruta_entrada, valor)
 
@@ -702,8 +782,9 @@ class Nahual(QMainWindow):
         return pista
 
     def al_cambiar_tipo(self, _=None):
-        """Ajusta el menú de geometría y los campos al nuevo tipo de salida."""
+        """Ajusta los menús de capa y geometría y los campos al nuevo tipo de salida."""
         if self.info is not None:
+            self.llenar_capa()
             self.llenar_geom()
         self.actualizar_campos()
         if not self.ocupado:
@@ -717,6 +798,29 @@ class Nahual(QMainWindow):
         caja.addItems(list(opciones))
         if valor is not None:
             caja.setCurrentText(valor)
+
+    def llenar_capa(self):
+        """Llena el menú de capa, con "Todo" al principio si la salida lo admite."""
+        info, tipo = self.info, self.sel_tipo.currentText()
+        self.hay_todo = ofrece_todo(info, tipo)
+        capas, elegida = info["capas"], info["capa"]
+        if self.hay_todo:
+            # Una sola capa mixta no viene en capas: va aquí para poder cambiar su geometría
+            capas = [T["todo_gpx" if tipo == "gpx" else "todo"], *(capas or [elegida])]
+            todo = self.todo_elegido
+            if todo is None:
+                todo = todo_por_defecto(self.ruta_entrada, info)
+            if todo:
+                elegida = capas[0]
+        self.llenando = True
+        try:
+            self.llenar(self.sel_capa, capas, elegida)
+        finally:
+            self.llenando = False
+
+    def es_todo(self):
+        """True si se van a convertir todas las capas, un archivo por tipo."""
+        return self.hay_todo and self.sel_capa.currentIndex() == 0
 
     def llenar_geom(self):
         """Llena el menú de geometría para la entrada y la salida, conservando la elección."""
@@ -735,8 +839,6 @@ class Nahual(QMainWindow):
         self.llenando = True
         try:
             self.info = info
-            capa = info["capa"] if info["capa"] in info["capas"] else None
-            self.llenar(self.sel_capa, info["capas"], capa)
             cols = info["campos"]
             # X/Y solo en tablas: en una capa el menú oculto quedaría en el
             # primer campo y geophis la leería como tabla
@@ -748,6 +850,7 @@ class Nahual(QMainWindow):
             self.llenar(self.sel_orden, [T["sin_orden"], *cols])
         finally:
             self.llenando = False
+        self.llenar_capa()
         self.llenar_geom()
         self.actualizar_campos()
 
@@ -758,11 +861,11 @@ class Nahual(QMainWindow):
         tabla = "xy" in info
         geom = self.clave_geom()
         visibles = {
-            self.caja_capa: len(info.get("capas", [])) > 1,
+            self.caja_capa: bool(info) and self.sel_capa.count() > 1,
             self.caja_x: tabla,
             self.caja_y: tabla,
             self.caja_zona: bool(info) and not info["crs"] and not self.entrada_en_grados(),
-            self.caja_geom: bool(info) and len(self.mapa_geom) > 1,
+            self.caja_geom: bool(info) and len(self.mapa_geom) > 1 and not self.es_todo(),
             self.caja_campo: bool(info.get("campos"))
             and geom in ("puntos_a_linea", "puntos_a_poligono"),
             self.caja_forma: bool(info) and geom == "puntos_a_poligono",
@@ -772,13 +875,15 @@ class Nahual(QMainWindow):
             control.setVisible(visible)
         self.sel_datum.setVisible(con_nad27(self.sel_zona.currentText(),
                                             self.sel_hemisferio.currentText()))
-        aviso = info and aviso_tabla(
-            info["tipos"], geom, self.sel_tipo.currentText(),
-            [texto for texto, g in self.mapa_geom.items() if GEOM[g][1] == "Point"])
-        self.etiqueta_aviso.setText(aviso or "")
-        self.etiqueta_aviso.setVisible(bool(aviso))
+        avisos = [a for a in (
+            aviso_tabla(info["tipos"], geom, self.sel_tipo.currentText(),
+                        [texto for texto, g in self.mapa_geom.items() if GEOM[g][1] == "Point"]),
+            aviso_capas(info, self.sel_tipo.currentText()),
+        ) if a] if info else []
+        self.etiqueta_aviso.setText("\n".join(avisos))
+        self.etiqueta_aviso.setVisible(bool(avisos))
         destino = info and self.ruta_carpeta and aviso_destino(
-            self.ruta_entrada, self.ruta_carpeta, self.sel_tipo.currentText())
+            self.ruta_entrada, self.ruta_carpeta, self.sel_tipo.currentText(), self.es_todo())
         self.etiqueta_destino.setText(destino or "")
         self.etiqueta_destino.setVisible(bool(destino))
         self.crecer()
@@ -790,7 +895,9 @@ class Nahual(QMainWindow):
             geom == "puntos_a_poligono" and FORMAS[self.sel_forma.currentText()] == "orden")
 
     def clave_geom(self):
-        """Clave de GEOM de la opción elegida en el menú de geometría."""
+        """Clave de GEOM de la opción elegida en el menú; "Todo" no cambia la geometría."""
+        if self.es_todo():
+            return "sin_cambio"
         return self.mapa_geom.get(self.sel_geom.currentText(), "sin_cambio")
 
     def entrada_en_grados(self):
@@ -820,6 +927,10 @@ class Nahual(QMainWindow):
         if error:
             self.poner_estado(error)
             return
+        if self.es_todo():
+            self.iniciar(T["convirtiendo"], self.tarea_todo, self.ruta_entrada,
+                         self.ruta_carpeta, tipo, self.epsg_entrada())
+            return
         campo, orden = self.sel_campo.currentText(), self.sel_orden.currentText()
         opciones = {
             "geometria": self.clave_geom(),
@@ -839,6 +950,12 @@ class Nahual(QMainWindow):
         """Hilo de trabajo: convierte el archivo de entrada y devuelve el mensaje de estado."""
         self.ultimo_destino = convertir(origen, carpeta, tipo, **opciones)
         return T["listo"].format(self.ultimo_destino.name)
+
+    def tarea_todo(self, origen, carpeta, tipo, epsg):
+        """Hilo de trabajo: convierte todas las capas y devuelve el mensaje de estado."""
+        rutas = convertir_todo(origen, carpeta, tipo, epsg)
+        self.ultimo_destino = rutas[0]
+        return texto_listo(rutas)
 
     def iniciar(self, mensaje, tarea, *args):
         """Bloquea la interfaz y corre tarea(*args) en un hilo daemon."""

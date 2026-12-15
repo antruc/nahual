@@ -46,10 +46,10 @@ levantamiento.xlsx ──► Nahual ──► levantamiento.kmz (un polígono po
 | Formato | Entrada | Salida |
 |---|---|---|
 | Shapefile (`.shp`) | sí | sí |
-| GeoPackage (`.gpkg`) | sí, eliges la capa | sí |
+| GeoPackage (`.gpkg`) | sí, la capa que elijas o todas | sí |
 | GeoJSON (`.geojson`) | sí | sí |
-| KML, KMZ | sí, eliges la capa | sí |
-| GPX | sí | sí, puntos y líneas |
+| KML, KMZ | sí, todas las capas o la que elijas | sí |
+| GPX | sí, waypoints, rutas y tracks juntos o por separado | sí, puntos y líneas |
 | CSV, Excel (`.xlsx`) | sí, con columnas X/Y | sí, la tabla con X/Y en las capas de puntos |
 
 | Cambio de geometría | Entrada | Opciones |
@@ -59,6 +59,11 @@ levantamiento.xlsx ──► Nahual ──► levantamiento.kmz (un polígono po
 | Línea a polígono, polígono a línea | líneas, polígonos | ninguna |
 | Entidad a punto | líneas, polígonos | ninguna |
 | Vértices a puntos | líneas, polígonos | ninguna |
+
+**Archivos con puntos, líneas y polígonos juntos**, como los que exporta Gaia GPS
+o Google Earth: la opción **Todo (un archivo por tipo)** del menú **Capa** guarda
+`gaia_puntos.shp`, `gaia_lineas.shp` y `gaia_poligonos.shp`, y al terminar dice
+cuántos elementos lleva cada uno. A GPX escribe un solo archivo.
 
 **Lo que te ahorra:**
 
@@ -175,8 +180,9 @@ En Windows, si `briefcase` sale sin decir nada, usa `python -m briefcase`
 
 | Ruta | Qué hace |
 |---|---|
-| [src/nahual/app.py](src/nahual/app.py) | Ventana, `convertir()`, tablas de formatos y geometrías, y textos de la interfaz |
+| [src/nahual/app.py](src/nahual/app.py) | Ventana, `convertir()`, `convertir_todo()`, tablas de formatos y geometrías, y textos de la interfaz |
 | [tests/test_convertir.py](tests/test_convertir.py) | Cada cambio de geometría con archivos reales, validaciones, zona UTM y avisos |
+| [tests/test_todo.py](tests/test_todo.py) | Conversión de todas las capas, un archivo por tipo de geometría |
 | [tests/test_ventana.py](tests/test_ventana.py) | La ventana sin pantalla: menús que aparecen según la entrada, franja de estado y aviso al cerrar |
 | [empaquetar.ps1](empaquetar.ps1), [empaquetar.sh](empaquetar.sh) | Instalador de Windows y paquete de Linux |
 | [pyproject.toml](pyproject.toml) | Versiones fijas y la lista de lo que se quita del paquete |
@@ -188,7 +194,11 @@ empaquetar.
 
 ## Limitaciones conocidas
 
-- Un archivo por conversión, sin lotes
+- Un archivo de entrada por conversión, sin lotes
+- A CSV y Excel se convierte una sola capa: si el archivo trae más, la ventana lo avisa
+- **Todo** no cambia la geometría: para eso, elige una capa
+- Un área guardada en un GPX sale como línea, porque GPX no tiene polígonos. Para conservarla, exporta en KML o GeoJSON
+- Si **Todo** falla a la mitad, los archivos ya escritos se quedan en la carpeta
 - Sin Cancelar: una conversión no se puede cortar a la mitad. Cerrar la ventana durante una conversión pide confirmación
 - La forma cóncava siempre usa el ajuste más ceñido: no hay control para aflojarla
 - Un archivo sin sistema de coordenadas se toma como WGS84 si todos sus valores caben en el rango de grados. Una malla local con coordenadas pequeñas se confundiría con grados

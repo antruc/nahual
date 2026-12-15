@@ -1,5 +1,12 @@
 # Notas de versión de Nahual
 
+## Sin publicar
+
+* Convierte todas las capas de un GPX, KML, KMZ o GeoPackage, con un archivo por tipo de geometría. Antes un GPX con waypoints y tracks guardaba solo los waypoints, sin avisar
+* Dice cuántos elementos lleva cada archivo
+* Avisa de formas defectuosas de origen, líneas de un solo punto, elementos sin geometría o sin elevación, y capas que no caben en una tabla
+* Requiere la versión de geophis que siga a la 2.4.0
+
 ## 1.0.0 (5 dic 2026)
 
 Primera versión publicada.

@@ -194,3 +194,63 @@ def test_al_cargar_geophis_la_ventana_encoge(ventana):
     ventana.terminar("")
     # justo, no solo menos: el mínimo viejo de la ventana o un alto de -1 lo frenaban
     assert 0 < ventana.height() == ventana.alto_justo() < alto
+
+
+GPX = """<gpx version="1.1" creator="GaiaGPS" xmlns="http://www.topografix.com/GPX/1/1">
+<wpt lat="20" lon="-105"/><wpt lat="21" lon="-105"/>
+<trk><trkseg><trkpt lat="20" lon="-105"/><trkpt lat="21" lon="-105"/></trkseg></trk></gpx>"""
+
+
+def test_todo_por_defecto_en_gpx_mixto(tmp_path, ventana, monkeypatch):
+    origen = tmp_path / "gaia.gpx"
+    origen.write_text(GPX, encoding="utf-8")
+    (tmp_path / "gaia_lineas.dbf").touch()
+    ventana.ruta_entrada, ventana.ruta_carpeta = origen, tmp_path
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("shp")
+    assert ventana.es_todo() and not ventana.caja_capa.isHidden()
+    assert ventana.sel_capa.currentText() == T["todo"] and ventana.caja_geom.isHidden()
+    assert ventana.etiqueta_destino.text().endswith("gaia (1)")  # ocupado solo el de líneas
+
+    tarea = {}
+    monkeypatch.setattr(ventana, "iniciar", lambda _, fn, *args: tarea.update(fn=fn, args=args))
+    ventana.ocupado = False
+    ventana.al_convertir()
+    assert tarea["fn"](*tarea["args"]) == (
+        "Listo: gaia (1)_puntos.shp (2 elementos), gaia (1)_lineas.shp (1 elemento)")
+
+    # una tabla no admite "Todo": avisa de lo que queda fuera
+    ventana.sel_tipo.setCurrentText("csv")
+    assert not ventana.es_todo() and "waypoints, el archivo trae 1 más" in (
+        ventana.etiqueta_aviso.text())
+    # la capa que elige el usuario se conserva al cambiar de formato
+    ventana.sel_tipo.setCurrentText("kml")
+    assert ventana.es_todo()
+    ventana.sel_capa.setCurrentText("waypoints")
+    ventana.sel_tipo.setCurrentText("shp")
+    assert not ventana.es_todo() and not ventana.caja_geom.isHidden()
+
+
+def test_todo_en_una_capa_mixta_deja_cambiar_la_geometria(tmp_path, ventana):
+    origen = tmp_path / "mixta.geojson"
+    gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)]), Point(0, 0).buffer(1)],
+                     crs=4326).to_file(origen)
+    ventana.ruta_entrada = origen
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("shp")
+    assert ventana.es_todo()
+    ventana.sel_capa.setCurrentIndex(1)
+    ventana.sel_geom.setCurrentText("Un punto por entidad")
+    assert ventana.clave_geom() == "entidad_a_punto" and not ventana.caja_geom.isHidden()
+    ventana.sel_tipo.setCurrentText("gpkg")  # gpkg sí mezcla tipos: no hace falta
+    assert not ventana.hay_todo and ventana.caja_capa.isHidden()
+
+
+def test_gpkg_de_varias_capas_empieza_en_la_primera(tmp_path, ventana):
+    origen = tmp_path / "dos.gpkg"
+    for capa in ("pozos", "casas"):
+        gpd.GeoDataFrame(geometry=[Point(0, 0)], crs=4326).to_file(origen, layer=capa)
+    ventana.ruta_entrada = origen
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("shp")
+    assert ventana.hay_todo and ventana.sel_capa.currentText() == "pozos"
