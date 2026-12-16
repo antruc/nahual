@@ -1,6 +1,6 @@
 # Notas de versión de Nahual
 
-## Sin publicar
+## 1.1.0 (15 dic 2026)
 
 * Convierte todas las capas de un GPX, KML, KMZ o GeoPackage, con un archivo por tipo de geometría. Antes un GPX con waypoints y tracks guardaba solo los waypoints, sin avisar
 * Dice cuántos elementos lleva cada archivo
