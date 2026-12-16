@@ -1,6 +1,6 @@
 # Notas de versión de Nahual
 
-## 1.1.0 (15 dic 2026)
+## 1.1.0 (16 dic 2026)
 
 * Convierte todas las capas de un GPX, KML, KMZ o GeoPackage, con un archivo por tipo de geometría. Antes un GPX con waypoints y tracks guardaba solo los waypoints, sin avisar
 * Dice cuántos elementos lleva cada archivo
@@ -11,7 +11,17 @@
 * Los puntos con elevación llevan la columna Z en CSV y Excel
 * Convierte un CSV con columna `WKT` como capa, con sus puntos, líneas o polígonos
 * Avisa si se pierde una columna `geometry`, la zona horaria de una fecha en Excel o una columna Z que no coincide con la elevación, si Excel o un shp cortan un texto muy largo, si GPX descarta campos (dice cuáles) y si una geometría `WKT` no se puede leer
-* Requiere geophis 2.5.0
+* De GPX a GPX conserva la hora de cada punto, también al elegir una sola capa
+* Conserva la elevación al unir puntos en línea o polígono, al sacar vértices y en los waypoints de un GPX. Si falta en algunos puntos, une sin ella y lo avisa
+* **Agrupar por** y **Ordenar por** ya funcionan con los waypoints de un GPX. Antes ofrecían campos que daban error
+* Con **Todo**, pide la zona UTM si a alguna capa de un GeoPackage le falta el sistema de coordenadas, y no convierte juntas capas sin sistema en grados y en metros. Antes fallaba o movía los puntos a otro lugar
+* Convierte a shp un archivo con colecciones de geometrías, un archivo por tipo
+* Avisa si el archivo no trae elementos, si hay puntos sin valor en el campo de **Agrupar por** y si las coordenadas no encajan con el sistema usado. Si ningún punto tiene valor en ese campo, lo dice y no escribe un archivo vacío
+* El contorno que exige GPX para un polígono ya no se queda elegido al cambiar de formato ni al volver a abrir la app
+* Al guardar un shp ya no borra índices sueltos con el mismo nombre (`.atx`, `.fix`, `.ain`), y en Linux convertir `predio.KML` a kml ya no borra la entrada
+* Muestra como texto los nombres que vienen del archivo: uno con HTML podía cargar imágenes del disco
+* Los menús tienen nombre para lectores de pantalla
+* Requiere geophis 2.6.0
 
 ## 1.0.0 (5 dic 2026)
 

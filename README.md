@@ -214,8 +214,10 @@ empaquetar.
 - A CSV y Excel se convierte una sola capa: si el archivo trae más, la ventana lo avisa
 - De un Excel se lee solo la primera hoja, y en CSV y Excel la primera fila tiene que ser el encabezado
 - No lee coordenadas con separador de miles ni en grados, minutos y segundos
-- A GPX solo pasan los campos que el formato admite (nombre, descripción, elevación...), y en un shp los nombres de campo se cortan a 10 caracteres y los textos a 254. La ventana avisa de los campos y los textos; los nombres cortados van solo al log
+- A GPX solo pasan los campos que el formato admite (nombre, descripción, elevación...), salvo de GPX a GPX, que copia todo. En un shp los nombres de campo se cortan a 10 caracteres y los textos a 254. La ventana avisa de los campos y los textos; los nombres cortados van solo al log
 - **Todo** no cambia la geometría: para eso, elige una capa
+- **Todo** usa una sola zona UTM para las capas de un GeoPackage que no dicen su sistema. Si unas están en grados y otras en metros, da error: convierte cada una por separado
+- Al unir puntos, la elevación se conserva solo si la traen todos. En un KML, un punto sin elevación queda con 0 y sin aviso
 - Un área guardada en un GPX sale como línea, porque GPX no tiene polígonos. Para conservarla, exporta en KML o GeoJSON
 - Si **Todo** falla a la mitad, los archivos ya escritos se quedan en la carpeta
 - Sin Cancelar: una conversión no se puede cortar a la mitad. Cerrar la ventana durante una conversión pide confirmación
