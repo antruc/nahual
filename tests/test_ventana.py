@@ -8,8 +8,8 @@ import os
 
 import geopandas as gpd
 import pytest
-from PySide6.QtCore import QSettings
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QAccessible, QCloseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox
 from shapely.geometry import GeometryCollection, LineString, Point
 
@@ -124,7 +124,7 @@ def test_recuerda_las_opciones_de_la_ultima_conversion(tmp_path, abrir):
     nueva.mostrar_cabecera(cabecera(origen))
     assert nueva.clave_geom() == "puntos_a_poligono"
     # una geometría guardada que no encaja cae en la primera opción
-    nueva.geom_guardada, nueva.mapa_geom = "linea_a_poligono", {}
+    nueva.geom_elegida = "linea_a_poligono"
     nueva.mostrar_cabecera(cabecera(origen))
     assert nueva.clave_geom() == "sin_cambio"
     # un valor guardado que ya no existe no elige nada
@@ -294,3 +294,52 @@ def test_gpkg_de_varias_capas_empieza_en_la_primera(tmp_path, ventana):
     ventana.mostrar_cabecera(cabecera(origen))
     ventana.sel_tipo.setCurrentText("shp")
     assert ventana.hay_todo and ventana.sel_capa.currentText() == "pozos"
+
+
+def test_el_contorno_que_impone_gpx_no_se_queda(tmp_path, abrir):
+    origen = tmp_path / "pol.geojson"
+    gpd.GeoDataFrame(geometry=[Point(0, 0).buffer(1)], crs=4326).to_file(origen)
+    ventana = abrir()
+    ventana.ruta_entrada, ventana.ruta_carpeta = origen, tmp_path
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("gpx")
+    assert ventana.clave_geom() == "poligono_a_linea"
+    ventana.guardar_opciones()
+    for win in (ventana, abrir()):  # ni al cambiar de formato ni en la próxima sesión
+        win.ruta_entrada = origen
+        win.mostrar_cabecera(cabecera(origen))
+        win.sel_tipo.setCurrentText("shp")
+        assert win.clave_geom() == "sin_cambio"
+    # la que elige el usuario sí se conserva, aunque un formato no la admita
+    ventana.sel_geom.setCurrentText("Un punto por vértice")
+    ventana.sel_tipo.setCurrentText("gpx")
+    assert ventana.clave_geom() == "vertices_a_puntos"
+
+
+def test_nombres_del_archivo_no_se_leen_como_html(ventana):
+    for etiqueta in (ventana.etiqueta_entrada, ventana.etiqueta_carpeta, ventana.etiqueta_estado,
+                     ventana.etiqueta_aviso, ventana.etiqueta_destino):
+        assert etiqueta.textFormat() == Qt.PlainText
+
+
+def test_cada_control_tiene_nombre_accesible(ventana):
+    for control in ventana.controles:
+        assert QAccessible.queryAccessibleInterface(control).text(QAccessible.Name)
+
+
+@pytest.mark.filterwarnings("ignore:'crs' was not provided")
+@pytest.mark.parametrize(("punto", "epsg"), [((400000, 2200000), 32614), ((-104, 20), 4326)])
+def test_todo_mira_el_crs_de_todas_las_capas(tmp_path, ventana, punto, epsg):
+    """La capa activa trae CRS y otra no: sin pedir la zona, la conversión falla."""
+    origen = tmp_path / "mixto.gpkg"
+    gpd.GeoDataFrame(geometry=[Point(600000, 2200000)], crs=32613).to_file(origen, layer="con")
+    gpd.GeoDataFrame(geometry=[Point(punto)]).to_file(origen, layer="sin")
+    ventana.ruta_entrada = origen
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("gpkg")
+    ventana.sel_zona.setCurrentText("14")
+    assert ventana.sel_capa.currentText() == "con" and ventana.epsg_entrada() is None
+    assert ventana.caja_zona.isHidden()
+    ventana.sel_capa.setCurrentText(T["todo"])
+    assert ventana.epsg_entrada() == epsg
+    assert ventana.caja_zona.isHidden() == (epsg == 4326)

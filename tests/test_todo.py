@@ -3,13 +3,14 @@
 import geopandas as gpd
 import geophis as geo
 import pytest
-from shapely.geometry import Polygon
+from shapely.geometry import GeometryCollection, LineString, Point, Polygon
 
 from nahual.app import (
     IMPORTA,
     avisos_para_usuario,
     cabecera,
     capturar,
+    convertir,
     convertir_todo,
     ofrece_todo,
     para_usuario,
@@ -80,3 +81,23 @@ def test_fallo_a_la_mitad_dice_que_hay_archivos_escritos(tmp_path, gaia, monkeyp
     en_error = "gaia_puntos.shp" in para_usuario(str(e.value))
     en_aviso = IMPORTA["ya quedaron escritos"] in avisos_para_usuario(textos)[0]
     assert en_error or en_aviso
+
+
+def test_una_capa_de_gpx_a_gpx_conserva_la_hora(tmp_path):
+    punto = '<trkpt lat="2{}" lon="-105"><time>2026-01-01T10:0{}:00Z</time></trkpt>'
+    origen = tmp_path / "con_hora.gpx"
+    origen.write_text(GPX.replace(
+        "<trkseg>", "<trkseg>" + punto.format(0, 0) + punto.format(1, 1), 1), encoding="utf-8")
+    salida = convertir(origen, tmp_path, "gpx", capa="tracks")
+    texto = salida.read_text(encoding="utf-8")
+    assert texto.count("<time>") == 2 and "<wpt" not in texto
+
+
+def test_coleccion_a_shp_ofrece_todo(tmp_path):
+    origen = tmp_path / "gc.geojson"
+    gc = GeometryCollection([Point(0, 0), LineString([(0, 0), (1, 1)])])
+    gpd.GeoDataFrame(geometry=[gc], crs=4326).to_file(origen)
+    info = cabecera(origen)
+    assert ofrece_todo(info, "shp") and not ofrece_todo(info, "gpkg")
+    rutas = convertir_todo(origen, tmp_path, "shp")
+    assert [r.name for r in rutas] == ["gc_puntos.shp", "gc_lineas.shp"]

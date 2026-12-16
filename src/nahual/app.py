@@ -15,7 +15,7 @@ import threading
 import traceback
 import warnings
 
-from PySide6.QtCore import QObject, QSettings, QUrl, Signal
+from PySide6.QtCore import QObject, QSettings, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -112,9 +112,10 @@ def elegir_archivo(rutas):
     return ruta if ruta.is_file() else None
 
 
-# Un shp es varios archivos con el mismo nombre: cualquiera de ellos ocupa el nombre
-# shp.xml: metadatos de ArcGIS, que se pegarían a un shp nuevo con el mismo nombre
-HERMANOS_SHP = ("shp", "shx", "dbf", "prj", "cpg", "qix", "sbn", "sbx", "shp.xml")
+# Un shp es varios archivos con el mismo nombre: cualquiera de ellos ocupa el nombre,
+# porque geophis reemplaza el juego entero (_JUEGO en geophis/_rutas.py)
+HERMANOS_SHP = ("shp", "shx", "dbf", "prj", "cpg", "qix", "sbn", "sbx", "fbn", "fbx", "fix",
+                "ain", "aih", "idm", "ind", "ixs", "mxs", "qmd", "shp.xml")
 
 
 # Lo que geo.convertir_todo() añade al nombre; "" cuando escribe un solo archivo
@@ -127,13 +128,26 @@ def ruta_destino(origen, carpeta, tipo, todo=False):
     Nunca sobrescribe: en shp el nombre está ocupado si existe cualquiera de
     sus archivos hermanos, porque geophis los pisaría. Con todo, también si lo
     está el de cualquiera de los tipos que puede escribir convertir_todo().
+    No distingue mayúsculas: geophis reemplaza `predio.KML` al escribir
+    `predio.kml`, también en Linux, donde son dos archivos.
     """
     base = pathlib.Path(origen).stem
     exts = HERMANOS_SHP if tipo == "shp" else (tipo,)
     destino, n = pathlib.Path(carpeta) / f"{base}.{tipo}", 1
     sufijos = SUFIJOS_TODO if todo else ("",)
-    while any((destino.parent / f"{destino.stem}{s}.{e}").exists()
-              for s in sufijos for e in exts):
+    try:
+        nombres = {nombre.lower() for nombre in os.listdir(carpeta)}
+    except OSError:  # no existe todavía o no se puede leer: geophis da el error
+        nombres = set()
+
+    def ocupado(nombre):
+        if any(f"{nombre}.{e}" in nombres for e in exts):
+            return True
+        # Índices de ArcGIS, uno por campo: capa.CAMPO.atx
+        return tipo == "shp" and any(
+            otro.startswith(f"{nombre}.") and otro.endswith(".atx") for otro in nombres)
+
+    while any(ocupado(f"{destino.stem}{s}".lower()) for s in sufijos):
         destino = destino.with_name(f"{base} ({n}).{tipo}")
         n += 1
     return destino
@@ -205,9 +219,15 @@ def convertir(origen, carpeta, tipo, geometria="sin_cambio", capa=None, x=None,
     extension(origen)  # formato de entrada no soportado: error de nahual
     fn = GEOM[geometria][2]
     destino = ruta_destino(origen, carpeta, tipo)
+
+    def transformar(g):
+        return fn(geo.ordenar_filas(g, orden) if orden else g, campo=campo, forma=forma)
+
+    # None si no hay nada que cambiar: solo así geophis copia de GPX a GPX con
+    # la hora de cada punto
+    sin_cambio = geometria == "sin_cambio" and not orden
     geo.convertir(origen, destino, capa, x=x, y=y, crs=epsg,
-                  transformar=lambda g: fn(geo.ordenar_filas(g, orden) if orden else g,
-                                           campo=campo, forma=forma))
+                  transformar=None if sin_cambio else transformar)
     return destino
 
 
@@ -226,10 +246,15 @@ def convertir_todo(origen, carpeta, tipo, epsg=None):
 
 
 def ofrece_todo(info, tipo):
-    """True si hay más de una capa, o varios tipos que no caben en un shp."""
+    """True si hay más de una capa, o varios tipos que no caben en un shp.
+
+    Una GeometryCollection tampoco cabe: convertir_todo() la parte por tipo.
+    """
     if "xy" in info or tipo not in SAL_CAPA:
         return False
-    return len(info["capas"]) > 1 or (tipo == "shp" and len(info["tipos"] or ()) > 1)
+    tipos = info["tipos"] or set()
+    return len(info["capas"]) > 1 or (
+        tipo == "shp" and (len(tipos) > 1 or "GeometryCollection" in tipos))
 
 
 def todo_por_defecto(origen, info):
@@ -258,13 +283,36 @@ def cabecera(origen, capa=None):
     """geo.leer_cabecera() de origen, con tipos como conjunto (None si está vacío).
 
     Claves: capas, capa, campos, tipos, crs, epsg, n; las tablas añaden xy,
-    columnas_lon y columnas_lat.
+    columnas_lon y columnas_lat. Un gpkg añade sin_crs, ver capa_sin_crs().
     """
     cargar_geophis()
     extension(origen)
     info = geo.leer_cabecera(origen, capa)
     info["tipos"] = set(info["tipos"]) if info["tipos"] else None
+    info["sin_crs"] = capa_sin_crs(origen, info["capas"])
     return info
+
+
+def capa_sin_crs(origen, capas):
+    """Cabecera de la capa de un gpkg que decide el CRS al convertir todo, o None.
+
+    Es la que no trae CRS, de preferencia una en metros: hace falta la zona UTM
+    aunque la capa activa sí lo traiga. Los demás formatos con capas (kml, kmz,
+    gpx) siempre están en WGS84. Sin extensión no hay nada que ubicar: es una
+    tabla o una capa vacía.
+    ponytail: abre el archivo una vez por capa, unos 30 ms cada una
+    """
+    en_grados_sin_crs = None
+    if extension(origen) != "gpkg":
+        return None
+    for capa in capas:
+        info = geo.leer_cabecera(origen, capa)
+        if info["crs"] or info["extension"] is None:
+            continue
+        if not en_grados(info):
+            return info
+        en_grados_sin_crs = en_grados_sin_crs or info
+    return en_grados_sin_crs
 
 
 # Textos del menú de geometría por familia de entrada: cada opción dice qué le pasa.
@@ -415,6 +463,10 @@ IMPORTA = {
     "GPX solo guarda": "GPX no admite todos los campos de tus datos: algunos no se guardaron",
     "WKT que no se puede leer": "Algunas filas traen una geometría que no se puede leer"
                                 " y no salen en el mapa",
+    "no tiene entidades": "El archivo no trae elementos",
+    "no tiene filas": "El archivo no trae elementos",
+    "estar en grados y": "Las coordenadas no encajan con el sistema usado:"
+                         " revisa que caigan en su lugar",
     "ya quedaron escritos": "Antes del error se guardaron algunos archivos en la carpeta",
 }
 
@@ -553,8 +605,9 @@ class Nahual(QMainWindow):
         self.llenando = False  # True mientras mostrar_cabecera() rellena los menús
         self.hay_todo = False  # True si la primera opción del menú de capa es "Todo"
         self.todo_elegido = None  # lo que eligió el usuario; None: todo_por_defecto()
-        # Clave de GEOM de la última conversión: la toma el menú del primer archivo
-        self.geom_guardada = "sin_cambio"
+        # Clave de GEOM que eligió el usuario, aquí o en la última conversión. La que
+        # impone el formato de salida (polígonos a GPX) no cuenta
+        self.geom_elegida = "sin_cambio"
 
         # El receptor vive en el hilo principal, así que una emisión del hilo
         # de trabajo se encola ahí
@@ -567,7 +620,9 @@ class Nahual(QMainWindow):
             caja = QWidget()
             lay = QHBoxLayout(caja)
             lay.setContentsMargins(0, 0, 10, 0)
-            lay.addWidget(QLabel(texto))
+            etiqueta = QLabel(texto)
+            etiqueta.setBuddy(control)  # el lector de pantalla toma de ahí el nombre
+            lay.addWidget(etiqueta)
             lay.addWidget(control)
             return caja
 
@@ -629,6 +684,8 @@ class Nahual(QMainWindow):
         self.sel_zona = combo(self.actualizar_campos, ZONAS)
         self.sel_hemisferio = combo(self.actualizar_campos, HEMISFERIOS)
         self.sel_datum = combo(opciones=DATUMS)
+        self.sel_hemisferio.setAccessibleName("Hemisferio")
+        self.sel_datum.setAccessibleName("Datum")
         self.caja_capa = campo(T["capa"], self.sel_capa, 190)
         self.caja_x = campo(T["x"], self.sel_x, 110)
         self.caja_y = campo(T["y"], self.sel_y, 110)
@@ -643,7 +700,7 @@ class Nahual(QMainWindow):
         self.sel_tipo.setCurrentIndex(-1)
         # Texto del menú de geometría -> clave de GEOM, lo pone mostrar_cabecera()
         self.mapa_geom = {}
-        self.sel_geom = combo(self.actualizar_campos)
+        self.sel_geom = combo(self.al_cambiar_geom)
         self.sel_campo = combo()
         self.sel_forma = combo(self.actualizar_campos, FORMAS)
         self.sel_orden = combo()
@@ -657,6 +714,11 @@ class Nahual(QMainWindow):
         # Nombre real de la salida cuando el natural ya existe: Nahual nunca sobrescribe
         self.etiqueta_destino = QLabel()
         self.etiqueta_destino.setWordWrap(True)
+        # Llevan nombres que vienen del archivo: como HTML, una capa llamada
+        # `<img src=...>` cargaría esa imagen del disco
+        for etiqueta in (self.etiqueta_entrada, self.etiqueta_carpeta, self.etiqueta_estado,
+                         self.etiqueta_aviso, self.etiqueta_destino):
+            etiqueta.setTextFormat(Qt.PlainText)
 
         # Controles desactivados mientras corre una tarea
         self.controles = [
@@ -829,6 +891,13 @@ class Nahual(QMainWindow):
             if self.estado == T["elige_tipo"]:
                 self.poner_estado("")
 
+    def al_cambiar_geom(self, _=None):
+        """Guarda la geometría que elige el usuario, no la que pone llenar_geom()."""
+        if self.llenando:
+            return
+        self.geom_elegida = self.clave_geom()
+        self.actualizar_campos()
+
     def llenar(self, caja, opciones, valor=None):
         """Reemplaza las opciones de un combo y selecciona valor si se da."""
         caja.clear()
@@ -861,13 +930,15 @@ class Nahual(QMainWindow):
 
     def llenar_geom(self):
         """Llena el menú de geometría para la entrada y la salida, conservando la elección."""
-        conservar = self.mapa_geom.get(self.sel_geom.currentText(), self.geom_guardada)
+        tipos = self.info["tipos"]
+        if self.geom_elegida not in opciones_geom(tipos).values():  # no encaja con la entrada
+            self.geom_elegida = "sin_cambio"
         self.llenando = True
         try:
-            self.mapa_geom = opciones_geom(self.info["tipos"], self.sel_tipo.currentText())
+            self.mapa_geom = opciones_geom(tipos, self.sel_tipo.currentText())
             textos = {g: texto for texto, g in self.mapa_geom.items()}
             self.llenar(self.sel_geom, self.mapa_geom,
-                        textos.get(conservar, next(iter(self.mapa_geom))))
+                        textos.get(self.geom_elegida, next(iter(self.mapa_geom))))
         finally:
             self.llenando = False
 
@@ -903,7 +974,8 @@ class Nahual(QMainWindow):
             self.caja_capa: bool(info) and self.sel_capa.count() > 1,
             self.caja_x: tabla,
             self.caja_y: tabla,
-            self.caja_zona: bool(info) and not info["crs"] and not self.entrada_en_grados(),
+            self.caja_zona: bool(info) and not self.info_crs()["crs"]
+            and not self.entrada_en_grados(),
             self.caja_geom: bool(info) and len(self.mapa_geom) > 1 and not self.es_todo(),
             self.caja_campo: bool(info.get("campos"))
             and geom in ("puntos_a_linea", "puntos_a_poligono"),
@@ -939,14 +1011,19 @@ class Nahual(QMainWindow):
             return "sin_cambio"
         return self.mapa_geom.get(self.sel_geom.currentText(), "sin_cambio")
 
+    def info_crs(self):
+        """Cabecera que decide el CRS: con "Todo", la de la capa que no lo trae, si hay."""
+        info = self.info or {}
+        return (self.es_todo() and info.get("sin_crs")) or info
+
     def entrada_en_grados(self):
         """True si la entrada tiene valores lon/lat (en tablas, en las X/Y elegidas)."""
-        return en_grados(self.info or {}, self.sel_x.currentText(),
+        return en_grados(self.info_crs(), self.sel_x.currentText(),
                          self.sel_y.currentText())
 
     def epsg_entrada(self):
         """EPSG para cargar la entrada: None si trae CRS, 4326 en grados, si no la zona UTM."""
-        if self.info is None or self.info["crs"]:
+        if self.info is None or self.info_crs()["crs"]:
             return None
         if self.entrada_en_grados():
             return 4326
@@ -1067,7 +1144,7 @@ class Nahual(QMainWindow):
         s.setValue("hemisferio", self.sel_hemisferio.currentText())
         s.setValue("datum", self.sel_datum.currentText())
         s.setValue("tipo", self.sel_tipo.currentText())
-        s.setValue("geometria", self.clave_geom())
+        s.setValue("geometria", self.geom_elegida)
         s.setValue("forma", FORMAS[self.sel_forma.currentText()])
         s.setValue("carpeta_entrada", str(self.ruta_entrada.parent))
         s.setValue("carpeta_salida", str(self.ruta_carpeta))
@@ -1080,7 +1157,7 @@ class Nahual(QMainWindow):
         """
         s = ajustes()
         self.sel_tipo.setCurrentText(s.value("tipo", ""))
-        self.geom_guardada = s.value("geometria", "sin_cambio")
+        self.geom_elegida = s.value("geometria", "sin_cambio")
         formas = {v: texto for texto, v in FORMAS.items()}
         self.sel_forma.setCurrentText(formas.get(s.value("forma"), ""))
         self.sel_zona.setCurrentText(s.value("zona", "13"))

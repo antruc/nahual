@@ -8,6 +8,7 @@ from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
 from nahual.app import (
     GEOM,
+    HERMANOS_SHP,
     IMPORTA,
     T,
     aviso_destino,
@@ -162,6 +163,9 @@ def test_ruta_destino_agrega_sufijo(tmp_path):
     assert ruta_destino("x/capa.gpkg", tmp_path, "shp").name == "capa (2).shp"
     (tmp_path / "capa (2).shp.xml").touch()  # metadatos de ArcGIS
     assert ruta_destino("x/capa.gpkg", tmp_path, "shp").name == "capa (3).shp"
+    (tmp_path / "capa (3).CLAVE.atx").touch()  # índice de ArcGIS de un campo
+    (tmp_path / "capa (4).FIX").touch()  # geophis no distingue mayúsculas al reemplazar
+    assert ruta_destino("x/capa.gpkg", tmp_path, "shp").name == "capa (5).shp"
     # Pero no ocupa el de otro formato
     assert ruta_destino("x/capa.gpkg", tmp_path, "gpkg").name == "capa.gpkg"
 
@@ -359,6 +363,14 @@ def test_avisos_que_importan_llegan(tmp_path):
     avisos, _ = avisos_de(convertir, csv, tmp_path, "gpkg", epsg=CRS)
     assert avisos == [IMPORTA["WKT que no se puede leer"]]
 
+    vacia = tmp_path / "vacia.geojson"
+    vacia.write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+    for tipo in ("shp", "csv"):
+        assert avisos_de(convertir, vacia, tmp_path, tipo)[0] == [IMPORTA["no tiene entidades"]]
+    csv.write_text("x,y\n", encoding="utf-8")
+    avisos, _ = avisos_de(convertir, csv, tmp_path, "gpkg", x="x", y="y", epsg=CRS)
+    assert avisos == [IMPORTA["no tiene filas"]]
+
 
 def test_avisos_nombran_los_campos(tmp_path):
     """Hasta 5 campos en la ventana y todos en el log, con el texto real de geophis."""
@@ -378,6 +390,11 @@ def test_avisos_nombran_los_campos(tmp_path):
     aviso = "Aviso guardar: GPX solo guarda name; se descartan {}."
     avisos, _ = avisos_para_usuario([aviso.format(["a"]) + "\n" + aviso.format(["a", "b"])])
     assert avisos == ["GPX no admite todos los campos. No se guardaron: a, b"]
+    # ponytail: frase de geophis 42dcf32, posterior a 2.5.0. Al subir la versión,
+    # pasar a un caso real: un CSV en grados con una fila fuera de rango
+    aviso = "Aviso cargar: las coordenadas no parecen estar en grados y EPSG:4326 sí lo está"
+    avisos, _ = avisos_para_usuario([aviso])
+    assert avisos == [IMPORTA["estar en grados y"]]
     # si geophis cambia la lista queda el aviso general
     assert avisos_para_usuario(["Aviso guardar: GPX solo guarda name"])[0] == [
         IMPORTA["GPX solo guarda"]]
@@ -394,3 +411,9 @@ def test_ruido_va_al_log(tmp_path):
     gpd.GeoDataFrame(geometry=[Point(650000, 2100000)], crs=26713).to_file(nad27)
     avisos, resto = avisos_de(convertir, nad27, tmp_path, "kml")
     assert avisos == [] and any("datum" in r for r in resto)
+
+
+def test_nunca_pisa_lo_que_geophis_reemplaza():
+    """Si geophis añade una extensión a su juego de shp, aquí falla."""
+    juego = {e.lstrip(".") for e in geo._rutas._JUEGO[".shp"]}
+    assert juego - {"atx"} <= set(HERMANOS_SHP)  # .atx va aparte, por campo

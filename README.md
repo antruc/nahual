@@ -149,7 +149,7 @@ firmado, así que SmartScreen avisa al instalarlo.
    source .venv/bin/activate
    ```
 
-4. Instala Nahual en modo editable con Briefcase y Ruff:
+4. Instala Nahual en modo editable con Briefcase, pytest y Ruff:
 
    ```bash
    pip install -e .[dev]

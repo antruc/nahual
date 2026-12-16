@@ -14,7 +14,7 @@ authors = [{ name = "Antruc", email = "admin@antruc.dev" }]
 # instala briefcase dev desde `requires`, la única lista de versiones fijas.
 [project.optional-dependencies]
 # Briefcase fijo: el empaquetado está probado solo con 0.4.7.
-dev = ["briefcase==0.4.7", "ruff"]
+dev = ["briefcase==0.4.7", "pytest>=7", "ruff"]
 
 [tool.ruff]
 line-length = 100
