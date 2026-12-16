@@ -25,7 +25,7 @@ levantamiento.xlsx ──► Nahual ──► levantamiento.kmz (un polígono po
 
 - Tienes **puntos de GPS en un Excel** y los necesitas como capa, línea o polígono
 - Alguien te pide el dato **en otro formato**: KMZ para Google Earth, SHP o GPKG para un SIG, GPX para un GPS
-- Necesitas **la tabla de una capa** en Excel o CSV, con sus coordenadas X/Y
+- Necesitas **la tabla de una capa** en Excel o CSV, con las coordenadas si es de puntos
 - Quieres una conversión **rápida sin abrir un proyecto** en un programa SIG
 
 ## Contenido
@@ -50,7 +50,7 @@ levantamiento.xlsx ──► Nahual ──► levantamiento.kmz (un polígono po
 | GeoJSON (`.geojson`) | sí | sí |
 | KML, KMZ | sí, todas las capas o la que elijas | sí |
 | GPX | sí, waypoints, rutas y tracks juntos o por separado | sí, puntos y líneas |
-| CSV, Excel (`.xlsx`) | sí, con columnas X/Y | sí, la tabla con X/Y en las capas de puntos |
+| CSV, Excel (`.xlsx`) | sí, con columnas X/Y. Un CSV también con columna `WKT` | sí, la tabla. Las capas de puntos llevan X/Y o LAT/LON, y Z si tienen elevación |
 
 | Cambio de geometría | Entrada | Opciones |
 |---|---|---|
@@ -68,7 +68,7 @@ cuántos elementos lleva cada uno. A GPX escribe un solo archivo.
 **Lo que te ahorra:**
 
 - **Buscar códigos EPSG.** Si las coordenadas están en grados, se usa WGS84 sin preguntar. Si están en metros y el archivo no dice su sistema, eliges la zona UTM, el hemisferio y el datum de un menú. NAD27 solo se ofrece donde existe: hemisferio norte, zonas 1 a 22
-- **Configurar columnas.** En un CSV o Excel, las columnas X/Y se reconocen por su nombre (`x`, `este`, `lon`, `longitud`...) y vienen ya elegidas; si no, la ventana las pide
+- **Configurar columnas.** En un CSV o Excel, las columnas X/Y se reconocen por su nombre (`x`, `este`, `longitud`, `POINT_X`...) y vienen ya elegidas; si no, la ventana las pide
 - **Dibujar polígonos a mano.** Los puntos de un levantamiento se unen en un polígono o una línea, uno por cada valor de un campo (predio, parcela, recorrido). Si las filas no vienen en orden de recorrido, **Ordenar por** las ordena antes de unirlas
 - **Conversiones que no funcionan.** El menú de geometría solo ofrece lo que encaja con tu archivo y con el formato de salida: un GPX no admite polígonos, una tabla no guarda líneas
 - **Perder datos sin enterarte.** Si una fila no tenía coordenadas o una geometría no cabe en el formato, la ventana lo dice al terminar. Si no se perdió nada, solo dice **Listo**
@@ -82,6 +82,19 @@ cuántos elementos lleva cada uno. A GPX escribe un solo archivo.
 3. Si cambias la **Geometría**, revisa **Agrupar por**, **Forma** y **Ordenar por** cuando aparezcan
 4. Revisa la **Carpeta**: por defecto es la del archivo de entrada
 5. Pulsa **Convertir**. Cuando diga **Listo**, pulsa **Abrir carpeta**
+
+Un CSV o Excel lleva un punto por fila y los nombres de las columnas en la
+primera:
+
+| predio | orden | x | y |
+|---|---|---|---|
+| El Roble | 1 | 500000.5 | 2270000.2 |
+| El Roble | 2 | 500100.0 | 2270000.0 |
+| El Roble | 3 | 500100.0 | 2270080.7 |
+
+Con coordenadas en grados, las columnas pueden ser `lon` y `lat` (`-104.9990`,
+`20.5288`). Las demás columnas son opcionales y pasan como campos: aquí `predio`
+sirve para **Agrupar por** y `orden` para **Ordenar por**.
 
 El formato, el cambio de geometría, la forma del polígono, la zona UTM, el
 hemisferio y el datum se recuerdan para la siguiente vez, junto con las últimas
@@ -97,8 +110,10 @@ al log. En Windows hay un archivo por cada vez que abres la app, en
 ## Instalación
 
 Los instaladores para Windows (`.msi`) y Linux (`.deb`) están en las
-[versiones de GitHub](https://github.com/antruc/nahual/releases). Incluyen
-Python y todas las dependencias: no hay nada más que instalar.
+[versiones de GitHub](https://github.com/antruc/nahual/releases). El de Windows
+incluye Python y todas las dependencias: no hay nada más que instalar. El de
+Linux usa el Python del sistema, así que solo sirve en la distro y versión para
+la que se construyó.
 
 En Windows, el primer arranque tras instalar puede tardar unos 10 a 20 s: Microsoft
 Defender analiza cada archivo nuevo. Los siguientes, unos 4 s. El MSI no está
@@ -161,7 +176,8 @@ firmado, así que SmartScreen avisa al instalarlo.
 Usa los scripts en lugar de `briefcase package`: construyen desde cero y
 compilan el bytecode (`.pyc`) antes de empaquetar, con lo que la app arranca en
 la mitad de tiempo. En Linux, construye en la misma distro y versión donde se va
-a instalar: el paquete usa el Python del sistema. macOS no está soportado. Para
+a instalar: el paquete usa el Python del sistema, y el `.venv` tiene que ser de
+esa misma versión aunque no sea la 3.13. macOS no está soportado. Para
 otros formatos de paquete, ve el
 [tutorial de BeeWare](https://tutorial.beeware.org/en/latest/tutorial/tutorial-0/).
 
@@ -196,6 +212,9 @@ empaquetar.
 
 - Un archivo de entrada por conversión, sin lotes
 - A CSV y Excel se convierte una sola capa: si el archivo trae más, la ventana lo avisa
+- De un Excel se lee solo la primera hoja, y en CSV y Excel la primera fila tiene que ser el encabezado
+- No lee coordenadas con separador de miles ni en grados, minutos y segundos
+- A GPX solo pasan los campos que el formato admite (nombre, descripción, elevación...), y en un shp los nombres de campo se cortan a 10 caracteres y los textos a 254. La ventana avisa de los campos y los textos; los nombres cortados van solo al log
 - **Todo** no cambia la geometría: para eso, elige una capa
 - Un área guardada en un GPX sale como línea, porque GPX no tiene polígonos. Para conservarla, exporta en KML o GeoJSON
 - Si **Todo** falla a la mitad, los archivos ya escritos se quedan en la carpeta
@@ -209,7 +228,7 @@ empaquetar.
 
 ## Licencia
 
-Copyright (C) 2026 antruc.
+Copyright (C) 2026 Antruc
 
 Nahual es software libre: puedes redistribuirlo y modificarlo bajo los
 términos de la [Licencia Pública General de GNU](LICENSE) publicada por la

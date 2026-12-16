@@ -10,7 +10,7 @@
 * Conserva los ceros a la izquierda (`007`) y las claves de 16 cifras o más
 * Los puntos con elevación llevan la columna Z en CSV y Excel
 * Convierte un CSV con columna `WKT` como capa, con sus puntos, líneas o polígonos
-* Avisa si se pierde una columna `geometry`, la zona horaria de una fecha en Excel o una columna Z que no coincide con la elevación, si Excel corta un texto muy largo y si una geometría `WKT` no se puede leer
+* Avisa si se pierde una columna `geometry`, la zona horaria de una fecha en Excel o una columna Z que no coincide con la elevación, si Excel o un shp cortan un texto muy largo, si GPX descarta campos (dice cuáles) y si una geometría `WKT` no se puede leer
 * Requiere geophis 2.5.0
 
 ## 1.0.0 (5 dic 2026)

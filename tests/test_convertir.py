@@ -334,7 +334,13 @@ def test_avisos_que_importan_llegan(tmp_path):
     assert avisos == [IMPORTA["mezcla geometrías"]]
 
     avisos, _ = avisos_de(convertir, capa_prueba(tmp_path, "Polygon"), tmp_path, "gpx")
-    assert avisos == ["GPX no admite polígonos: se guardó su contorno como línea"]
+    assert set(avisos) == {IMPORTA["contorno como línea"],
+                           "GPX no admite todos los campos. No se guardaron: grupo"}
+
+    largo = tmp_path / "largo.geojson"
+    gpd.GeoDataFrame({"nota": ["a" * 300]}, geometry=[Point(XY[0])], crs=CRS).to_file(largo)
+    avisos, _ = avisos_de(convertir, largo, tmp_path, "shp")
+    assert avisos == ["Se cortaron textos muy largos en nota: en GPKG salen completos"]
 
     csv.write_text("x,y,geometry\n500000,2300000,a\n", encoding="utf-8")
     avisos, _ = avisos_de(convertir, csv, tmp_path, "kml", x="x", y="y", epsg=CRS)
@@ -354,14 +360,36 @@ def test_avisos_que_importan_llegan(tmp_path):
     assert avisos == [IMPORTA["WKT que no se puede leer"]]
 
 
+def test_avisos_nombran_los_campos(tmp_path):
+    """Hasta 5 campos en la ventana y todos en el log, con el texto real de geophis."""
+    origen = tmp_path / "campos.geojson"
+    campos = ["predio", "uso, actual", "l'eau", "c4", "c5", "c6", "c7"]
+    gpd.GeoDataFrame({c: ["ñ" * 200] for c in campos}, geometry=[Point(XY[0])],
+                     crs=CRS).to_file(origen)
+    lista = "predio, uso, actual, l'eau, c4, c5 y 2 más"
+    avisos, resto = avisos_de(convertir, origen, tmp_path, "gpx")
+    assert avisos == [f"GPX no admite todos los campos. No se guardaron: {lista}"]
+    assert any("c7" in r for r in resto)
+    avisos, resto = avisos_de(convertir, origen, tmp_path, "shp")
+    assert avisos == [f"Se cortaron textos muy largos en {lista}: en GPKG salen completos"]
+    assert any("c7" in r for r in resto)
+
+    # dos archivos de una misma conversión: un solo aviso, sin repetir campos
+    aviso = "Aviso guardar: GPX solo guarda name; se descartan {}."
+    avisos, _ = avisos_para_usuario([aviso.format(["a"]) + "\n" + aviso.format(["a", "b"])])
+    assert avisos == ["GPX no admite todos los campos. No se guardaron: a, b"]
+    # si geophis cambia la lista queda el aviso general
+    assert avisos_para_usuario(["Aviso guardar: GPX solo guarda name"])[0] == [
+        IMPORTA["GPX solo guarda"]]
+
+
 def test_ruido_va_al_log(tmp_path):
-    """Nombres largos a SHP, campos que GPX descarta y datum NAD27: nada a la ventana."""
+    """Nombres largos a SHP y datum NAD27: nada a la ventana."""
     largos = tmp_path / "largos.geojson"
     gpd.GeoDataFrame({"nombre_muy_largo": ["x", "y"]},
                      geometry=[Point(p) for p in XY[:2]], crs=CRS).to_file(largos)
-    for tipo in ("shp", "gpx"):
-        avisos, resto = avisos_de(convertir, largos, tmp_path, tipo)
-        assert avisos == [] and resto  # geophis sí avisa, pero al log
+    avisos, resto = avisos_de(convertir, largos, tmp_path, "shp")
+    assert avisos == [] and resto  # geophis sí avisa, pero al log
     nad27 = tmp_path / "nad27.geojson"
     gpd.GeoDataFrame(geometry=[Point(650000, 2100000)], crs=26713).to_file(nad27)
     avisos, resto = avisos_de(convertir, nad27, tmp_path, "kml")

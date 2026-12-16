@@ -392,7 +392,7 @@ def validar(info, carpeta, tipo, x=None, y=None):
 
 # Avisos de geophis que le importan a quien convierte: se perdió algo de sus
 # datos. Fragmento del aviso de geophis -> texto de la ventana. Cualquier otro
-# aviso (nombres recortados, campos que GPX descarta, datum, GDAL) va al log.
+# aviso (nombres recortados, datum, GDAL) va al log.
 # ponytail: se buscan por texto; si geophis cambia la frase el aviso va al log
 # (test_avisos_que_importan_llegan lo detecta). Categorías en geophis si crecen.
 IMPORTA = {
@@ -411,28 +411,50 @@ IMPORTA = {
     "columna 'Z' se reemplaza": "La columna Z se reemplazó por la elevación de los puntos",
     "lo que cabe en una celda de Excel": "Algunos textos muy largos se cortaron:"
                                          " en CSV salen completos",
+    "SHP corta el texto": "Algunos textos muy largos se cortaron: en GPKG salen completos",
+    "GPX solo guarda": "GPX no admite todos los campos de tus datos: algunos no se guardaron",
     "WKT que no se puede leer": "Algunas filas traen una geometría que no se puede leer"
                                 " y no salen en el mapa",
     "ya quedaron escritos": "Antes del error se guardaron algunos archivos en la carpeta",
 }
 
 
+# Los de IMPORTA que nombran los campos. Si geophis cambia la forma de la lista
+# sale el texto de IMPORTA, sin nombres.
+CON_CAMPOS = {
+    "SHP corta el texto": "Se cortaron textos muy largos en {}: en GPKG salen completos",
+    "GPX solo guarda": "GPX no admite todos los campos. No se guardaron: {}",
+}
+# Un campo entre comillas en `['a', "l'b"].` o en `'a' (3 fila(s), hasta 300)`
+CAMPO_CITADO = re.compile(r"""(['"])(.+?)\1(?=, |\]\.| \(\d+ fila)""")
+
+
+def texto_aviso(clave, campos):
+    """Texto de la ventana para un aviso de IMPORTA, con hasta 5 campos si los nombra."""
+    if clave not in CON_CAMPOS or not campos:
+        return IMPORTA[clave]
+    resto = f" y {len(campos) - 5} más" if len(campos) > 5 else ""
+    return CON_CAMPOS[clave].format(", ".join(campos[:5]) + resto)
+
+
 def avisos_para_usuario(textos):
     """Separa la salida de geophis en (avisos para la ventana, resto para el log).
 
     Un aviso empieza en una línea sin sangría; las líneas con sangría
-    (`   Haz: ...`) son suyas. Cada aviso que importa sale una sola vez.
+    (`   Haz: ...`) son suyas. Cada aviso que importa sale una sola vez; si
+    nombra campos junta los de todos los archivos, y el original va también al log.
     """
-    avisos, resto = [], []
+    avisos, resto = {}, []  # avisos: clave de IMPORTA -> campos que nombra
     for texto in textos:
         for bloque in re.split(r"\n(?=\S)", texto.strip()):
             clave = next((k for k in IMPORTA if k in bloque), None)
-            if clave is None:
-                if bloque.strip():
-                    resto.append(bloque)
-            elif IMPORTA[clave] not in avisos:
-                avisos.append(IMPORTA[clave])
-    return avisos, resto
+            if bloque.strip() and (clave is None or clave in CON_CAMPOS):
+                resto.append(bloque)
+            if clave is not None:
+                campos = avisos.setdefault(clave, [])
+                if clave in CON_CAMPOS:
+                    campos += [c for _, c in CAMPO_CITADO.findall(bloque) if c not in campos]
+    return [texto_aviso(*a) for a in avisos.items()], resto
 
 
 @contextlib.contextmanager
