@@ -467,6 +467,9 @@ IMPORTA = {
     "no tiene filas": "El archivo no trae elementos",
     "estar en grados y": "Las coordenadas no encajan con el sistema usado:"
                          " revisa que caigan en su lugar",
+    "no entran en ningún grupo": "Algunos puntos no tienen valor en el campo elegido"
+                                 " y se omitieron",
+    "vienen sin elevación": "Algunos puntos no traen elevación: el resultado se guardó sin ella",
     "ya quedaron escritos": "Antes del error se guardaron algunos archivos en la carpeta",
 }
 

@@ -40,11 +40,11 @@ test_sources = [
 ]
 
 requires = [
-    "geophis==2.5.0",
+    "geophis==2.6.0",
     "PySide6-Essentials==6.12.1",
 ]
 test_requires = [
-    "pytest>=7",  # el mismo rango que geophis 2.5.0 pide en su extra dev
+    "pytest>=7",  # el mismo rango que geophis 2.6.0 pide en su extra dev
 ]
 
 # geophis carga lo ráster solo al usarlo y las conversiones vectoriales nunca

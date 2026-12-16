@@ -371,6 +371,21 @@ def test_avisos_que_importan_llegan(tmp_path):
     avisos, _ = avisos_de(convertir, csv, tmp_path, "gpkg", x="x", y="y", epsg=CRS)
     assert avisos == [IMPORTA["no tiene filas"]]
 
+    csv.write_text("grupo,x,y\na,500000,2300000\na,500100,2300000\n,500200,2300100\n",
+                   encoding="utf-8")
+    avisos, _ = avisos_de(convertir, csv, tmp_path, "gpkg", "puntos_a_linea", x="x", y="y",
+                          epsg=CRS, campo="grupo")
+    assert avisos == [IMPORTA["no entran en ningún grupo"]]
+
+    con_y_sin_z = tmp_path / "z.geojson"
+    gpd.GeoDataFrame(geometry=[Point(*XY[0], 1500), Point(XY[1])], crs=CRS).to_file(con_y_sin_z)
+    avisos, _ = avisos_de(convertir, con_y_sin_z, tmp_path, "gpkg", "puntos_a_linea")
+    assert avisos == [IMPORTA["vienen sin elevación"]]
+
+    csv.write_text("x,y\n-104,20\n600000,2200000\n", encoding="utf-8")
+    avisos, _ = avisos_de(convertir, csv, tmp_path, "gpkg", x="x", y="y", epsg=4326)
+    assert avisos == [IMPORTA["estar en grados y"]]
+
 
 def test_avisos_nombran_los_campos(tmp_path):
     """Hasta 5 campos en la ventana y todos en el log, con el texto real de geophis."""
@@ -390,11 +405,6 @@ def test_avisos_nombran_los_campos(tmp_path):
     aviso = "Aviso guardar: GPX solo guarda name; se descartan {}."
     avisos, _ = avisos_para_usuario([aviso.format(["a"]) + "\n" + aviso.format(["a", "b"])])
     assert avisos == ["GPX no admite todos los campos. No se guardaron: a, b"]
-    # ponytail: frase de geophis 42dcf32, posterior a 2.5.0. Al subir la versión,
-    # pasar a un caso real: un CSV en grados con una fila fuera de rango
-    aviso = "Aviso cargar: las coordenadas no parecen estar en grados y EPSG:4326 sí lo está"
-    avisos, _ = avisos_para_usuario([aviso])
-    assert avisos == [IMPORTA["estar en grados y"]]
     # si geophis cambia la lista queda el aviso general
     assert avisos_para_usuario(["Aviso guardar: GPX solo guarda name"])[0] == [
         IMPORTA["GPX solo guarda"]]
@@ -417,3 +427,22 @@ def test_nunca_pisa_lo_que_geophis_reemplaza():
     """Si geophis añade una extensión a su juego de shp, aquí falla."""
     juego = {e.lstrip(".") for e in geo._rutas._JUEGO[".shp"]}
     assert juego - {"atx"} <= set(HERMANOS_SHP)  # .atx va aparte, por campo
+
+
+@pytest.mark.parametrize("geom", ["puntos_a_linea", "puntos_a_poligono"])
+def test_agrupar_por_un_campo_vacio_falla_sin_escribir(tmp_path, geom):
+    csv = tmp_path / "sin_grupo.csv"
+    csv.write_text("grupo,x,y\n" + "".join(f",{x},{y}\n" for x, y in XY), encoding="utf-8")
+    with pytest.raises(ValueError, match="ningún punto tiene valor en el campo 'grupo'"):
+        convertir(csv, tmp_path, "gpkg", geom, x="x", y="y", epsg=CRS, campo="grupo")
+    assert list(tmp_path.iterdir()) == [csv]
+
+
+def test_waypoints_de_gpx_a_linea_conservan_la_elevacion(tmp_path):
+    origen = tmp_path / "w.gpx"
+    origen.write_text(
+        '<gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1">'
+        '<wpt lat="20" lon="-104"><ele>1500</ele></wpt>'
+        '<wpt lat="21" lon="-104"><ele>1510</ele></wpt></gpx>', encoding="utf-8")
+    salida = convertir(origen, tmp_path, "gpkg", "puntos_a_linea")
+    assert list(geo.cargar(salida).geometry.iloc[0].coords) == [(-104, 20, 1500), (-104, 21, 1510)]

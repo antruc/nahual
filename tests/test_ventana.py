@@ -7,19 +7,23 @@ el hilo de arranque nunca llegan: cada prueba mueve los slots a mano.
 import os
 
 import geopandas as gpd
+import geophis as geo
 import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAccessible, QCloseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox
 from shapely.geometry import GeometryCollection, LineString, Point
 
-from nahual.app import Nahual, T, ajustes, cabecera, partible
+from nahual.app import Nahual, T, ajustes, cabecera, cargar_geophis, partible
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(scope="module")
 def app():
+    # Antes de la primera ventana: su hilo importa geophis a la vez que la prueba
+    # importa pyogrio, y los dos imports se bloquean entre sí
+    cargar_geophis()
     return QApplication.instance() or QApplication([])
 
 
@@ -343,3 +347,32 @@ def test_todo_mira_el_crs_de_todas_las_capas(tmp_path, ventana, punto, epsg):
     ventana.sel_capa.setCurrentText(T["todo"])
     assert ventana.epsg_entrada() == epsg
     assert ventana.caja_zona.isHidden() == (epsg == 4326)
+
+
+@pytest.mark.parametrize("geom", ["Unir en una línea", "Unir en un polígono"])
+def test_waypoints_de_gpx_se_agrupan_y_ordenan_desde_el_menu(tmp_path, ventana, monkeypatch, geom):
+    """El menú ofrecía `name` y `ele`, que al convertir se llaman NAME y ELEVATION."""
+    puntos = [("a", 3, 0, 1), ("b", 1, 1, 0), ("a", 1, 0, 0), ("b", 2, 2, 0), ("a", 2, 1, 1),
+              ("b", 3, 2, 1)]
+    origen = tmp_path / "w.gpx"
+    origen.write_text(
+        '<gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1">' + "".join(
+            f'<wpt lat="{y}" lon="{x}"><ele>{z}</ele><name>{n}</name></wpt>'
+            for n, z, x, y in puntos) + "</gpx>", encoding="utf-8")
+    ventana.ruta_entrada, ventana.ruta_carpeta = origen, tmp_path
+    ventana.mostrar_cabecera(cabecera(origen))
+    ventana.sel_tipo.setCurrentText("gpkg")
+    ventana.sel_geom.setCurrentText(geom)
+    ventana.sel_forma.setCurrentText("Por orden")
+    ventana.sel_campo.setCurrentText("NAME")
+    ventana.sel_orden.setCurrentText("ELEVATION")
+    tarea = {}
+    monkeypatch.setattr(ventana, "iniciar", lambda _, fn, *args: tarea.update(fn=fn, args=args))
+    ventana.ocupado = False
+    ventana.al_convertir()
+    assert tarea["fn"](*tarea["args"]) == "Listo: w.gpkg"
+    capa = geo.cargar(ventana.ultimo_destino)
+    assert sorted(capa["NAME"]) == ["a", "b"]
+    for forma in capa.geometry:
+        vertices = forma.coords if geom == "Unir en una línea" else forma.exterior.coords[:-1]
+        assert [z for _, _, z in vertices] == [1, 2, 3]
