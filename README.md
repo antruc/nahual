@@ -28,6 +28,9 @@ levantamiento.xlsx ──► Nahual ──► levantamiento.kmz (un polígono po
 - Necesitas **la tabla de una capa** en Excel o CSV, con las coordenadas si es de puntos
 - Quieres una conversión **rápida sin abrir un proyecto** en un programa SIG
 
+![Nahual en Linux](docs/nahual-linux.png)
+![Nahual en Windows](docs/nahual-windows.png)
+
 ## Contenido
 
 - [Para qué sirve](#para-qué-sirve)
